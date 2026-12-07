@@ -6,6 +6,7 @@
 //! `host::post_view_message`. This avoids `on-schedule`, which the host only
 //! delivers while the plugin is inactive.
 
+mod chart;
 mod model;
 mod quote;
 mod search;
@@ -290,6 +291,18 @@ impl Views for StockPlugin {
                 }
                 publish(&self.state);
             }
+            "chart" => {
+                let Some(symbol) = msg.get("symbol").and_then(|v| v.as_str()) else {
+                    return Ok(());
+                };
+                let kind = msg.get("kind").and_then(|v| v.as_str()).unwrap_or("kline");
+                let payload = if kind == "minute" {
+                    chart::minute_json(symbol)
+                } else {
+                    chart::kline_json(symbol)
+                };
+                let _ = host::post_view_message(VIEW_WATCHLIST, &payload);
+            }
             _ => {}
         }
         Ok(())
@@ -412,7 +425,7 @@ mod tests {
     fn open_command_uses_the_expected_quote_page() {
         let (h, mut p) = plugin();
         p.run_command("open", &h.invocation(), Some("hk00700")).unwrap();
-        assert!(h.opened_urls().iter().any(|u| u.contains("hk00700")));
+        assert!(h.opened_urls().iter().any(|u| u.contains("10jqka.com.cn/HK00700/")));
         assert_eq!(DEFAULT_INTERVAL_SECS, 10);
     }
 }

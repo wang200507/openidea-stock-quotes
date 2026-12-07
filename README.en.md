@@ -25,7 +25,7 @@ Watch a watchlist in an OpenIDEA tool window. Inspired by Leeks' watchlist, time
 | Manifest | Root `plugin.toml`, `engines.openidea = "^1.3"` |
 | Component | `src/lib.rs`, `register_plugin!(StockPlugin, views)`, compiled to `dist/plugin.wasm` |
 | Activation | `activation = ["on-view:watchlist"]`; commands contributed via `[[contributes.commands]]`, dispatched in `run_command` |
-| View | `[[contributes.views]] web = "web/index.html"`; the page talks to the component through `openidea.postMessage` |
+| View | `[[contributes.views]] web = "web/panel.html"`; the page talks to the component through `openidea.postMessage` |
 | Status bar | `[[contributes.statusBar]]` plus `host::set_status_item` |
 | Capabilities | `required = ["storage"]`, `optional = ["net:qt.gtimg.cn", "net:proxy.finance.qq.com"]` |
 | Storage | `host::storage` is the source of truth; in-memory state is a cache only and is cleared with the plugin |
@@ -104,10 +104,9 @@ openidea-stock-quotes/
 │  ├─ search.rs                 # smartbox completion and result filtering
 │  ├─ state.rs                  # storage persistence, status text, refresh interval
 │  └─ sync.rs                   # batched fetch, throttling, fallback, tasks and publishing
-├─ web/index.html               # single-file WebView panel (no external assets)
+├─ web/panel.html               # single-file WebView panel (no external assets)
 ├─ icons/                       # plugin icons (light/dark) and view icon
-├─ preview.png                  # panel preview
-└─ publish/                     # publisher / plugin entry templates for a registry PR
+└─ preview.png                  # panel preview
 ```
 
 ## Build, debug and install
@@ -124,18 +123,9 @@ openidea-plugin link .         # links to the local IDE; reload to take effect
 
 In **Settings › Plugins**, the linked plugin appears under "Linked for development" with a "Needs authorization" state. Select it, choose **View Permissions…** and allow. During development, run `openidea-plugin build` after code changes and click **Reload from disk** in the plugin details.
 
-## Publishing to the community registry
-
-1. Push the repository to a public URL and make sure `plugin.toml`'s `homepage` matches.
-2. `openidea-plugin keygen wang200507.key`; keep the private key local and never commit it.
-3. `openidea-plugin pack . --key wang200507.key --publisher wang200507`; the publisher prefix must equal the first segment of `id`.
-4. Compute `shasum -a 256 wang200507.stock-quotes-0.1.0.oiplugin` and upload the signed package to the `v0.1.0` release.
-5. Open a PR against `l0ng-ai/openidea-plugins` using the `publish/` templates: first add `publishers/wang200507.toml` with the real public key, then `plugins/wang200507.stock-quotes.toml` with the real sha256.
-6. For later versions, append `[[versions]]` to the same plugin entry and keep the history.
-
 ## Known boundaries
 
 - The quote endpoint is public and unofficial; it may be rate-limited or change fields. Parsing is defensive, but continuity is not guaranteed.
-- No candlestick charts, time charts, conditional orders, account/holdings or trading — quotes only.
+- No conditional orders, account/holdings or trading; charts are for viewing only and are not investment advice.
 - The 3-second lower bound is enforced by the panel; frequent refreshes may hit source rate limits, so 10 seconds or more is recommended.
 - Colors follow the Chinese market convention (red up, green down), with signed text as a redundant cue. HK prices use 3 decimals; other markets use 2.

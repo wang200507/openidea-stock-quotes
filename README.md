@@ -25,7 +25,7 @@
 | 清单 | 根目录 `plugin.toml`，`engines.openidea = "^1.3"` |
 | 组件 | `src/lib.rs`，`register_plugin!(StockPlugin, views)`，编译到 `dist/plugin.wasm` |
 | 入口 | `activation = ["on-view:watchlist"]`；命令由 `[[contributes.commands]]` 声明，`run_command` 分发 |
-| 视图 | `[[contributes.views]] web = "web/index.html"`，页面通过 `openidea.postMessage` 与组件通信 |
+| 视图 | `[[contributes.views]] web = "web/panel.html"`，页面通过 `openidea.postMessage` 与组件通信 |
 | 状态栏 | `[[contributes.statusBar]]` + `host::set_status_item` |
 | 能力 | `required = ["storage"]`，`optional = ["net:qt.gtimg.cn", "net:proxy.finance.qq.com"]` |
 | 持久化 | `host::storage`，实例内存仅作缓存；卸载时随插件清除 |
@@ -104,10 +104,9 @@ openidea-stock-quotes/
 │  ├─ search.rs                 # smartbox 联想搜索与结果过滤
 │  ├─ state.rs                  # storage 持久化、状态栏文本、刷新间隔
 │  └─ sync.rs                   # 批量拉取、节流、降级、任务与发布
-├─ web/index.html               # 单文件 WebView 面板（无外部资源）
+├─ web/panel.html               # 单文件 WebView 面板（无外部资源）
 ├─ icons/                       # 插件图标（明/暗）与侧边栏视图图标
-├─ preview.png                  # 面板界面预览
-└─ publish/                     # registry PR 用的 publisher / plugin 条目模板
+└─ preview.png                  # 面板界面预览
 ```
 
 ## 构建、调试与安装
@@ -124,18 +123,9 @@ openidea-plugin link .         # 链接到本机 IDE，Reload 后生效
 
 在 **设置 › 插件** 中，链接插件出现在「为开发而链接」分组下，状态为「需要授权」。选中后点「查看权限…」并允许；开发循环里改代码后执行 `openidea-plugin build`，再在插件详情点「从磁盘重新加载」。
 
-## 发布到社区市场
-
-1. 将仓库推到公开地址，并确认 `plugin.toml` 的 `homepage` 一致。
-2. `openidea-plugin keygen wang200507.key`，私钥只留本地，绝不入库。
-3. `openidea-plugin pack . --key wang200507.key --publisher wang200507`；发布者前缀必须与 `id` 的第一段一致。
-4. 计算 `shasum -a 256 wang200507.stock-quotes-0.1.0.oiplugin`，上传签名包到 `v0.1.0` Release。
-5. 按 `publish/` 下的模板向 `l0ng-ai/openidea-plugins` 提 PR：首次需加 `publishers/wang200507.toml`（填真实公钥），再加 `plugins/wang200507.stock-quotes.toml`（填真实 sha256）。
-6. 后续版本在同一个 plugin 条目追加 `[[versions]]`，保留历史版本。
-
 ## 已知边界
 
 - 行情接口为公开非官方接口，可能限流或改字段；字段解析已做容错，但无法保证不间断。
-- 不提供 K 线、分时图、条件单、账户/持仓与下单；仅做行情查看。
+- 不提供条件单、账户/持仓与下单；图表仅用于查看，不构成投资建议。
 - 刷新间隔下限 3 秒由面板控制；高频刷新可能触发数据源限流，建议 10 秒及以上。
 - 颜色遵循 A 股习惯（红涨绿跌），同时保留 `+/-` 文本；港股/美股默认 2 位小数，港股价格按 3 位显示。

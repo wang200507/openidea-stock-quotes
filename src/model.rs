@@ -124,12 +124,13 @@ pub fn format_time(raw: &str) -> String {
 }
 
 pub fn quote_url(symbol: &str) -> String {
-    let market = market_of(symbol);
-    if matches!(market, "sh" | "sz" | "bj") && symbol.len() == 8 {
-        format!("https://quote.eastmoney.com/{symbol}.html")
-    } else {
-        format!("https://gu.qq.com/{symbol}")
-    }
+    let code = match market_of(symbol) {
+        "hk" => format!("HK{}", &symbol[2..]),
+        "us" => format!("US_{}", &symbol[2..]),
+        _ if symbol.len() == 8 => symbol[2..].to_string(),
+        _ => symbol.to_string(),
+    };
+    format!("https://stockpage.10jqka.com.cn/{code}/")
 }
 
 #[cfg(test)]
@@ -159,5 +160,14 @@ mod tests {
         assert_eq!(precision_of("sh600519"), 2);
         assert_eq!(volume_unit("sz000001"), "手");
         assert_eq!(volume_unit("usAAPL"), "股");
+    }
+
+    #[test]
+    fn quote_url_uses_10jqka() {
+        assert_eq!(quote_url("sh600519"), "https://stockpage.10jqka.com.cn/600519/");
+        assert_eq!(quote_url("sz000001"), "https://stockpage.10jqka.com.cn/000001/");
+        assert_eq!(quote_url("bj430047"), "https://stockpage.10jqka.com.cn/430047/");
+        assert_eq!(quote_url("hk00700"), "https://stockpage.10jqka.com.cn/HK00700/");
+        assert_eq!(quote_url("usAAPL"), "https://stockpage.10jqka.com.cn/US_AAPL/");
     }
 }
