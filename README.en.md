@@ -23,6 +23,20 @@ Watch a watchlist in an OpenIDEA tool window. Inspired by Leeks' watchlist, time
 - Keeps the last good snapshot on network failure, denied capability or malformed data, with an explicit footer/status-bar message.
 - Direction is conveyed by both signed text (`+` / `-`) and color.
 
+## Capabilities and data sources
+
+The capabilities declared in `plugin.toml` and why each one is needed:
+
+| Capability | Required | Purpose |
+| --- | --- | --- |
+| `storage` | yes | Persists the watchlist / holdings, cost and size, UI preferences, the last quote snapshot and alert state locally. Data is written only to the IDE's plugin storage and is never uploaded. |
+| `net:qt.gtimg.cn` | no | Fetches real-time quotes for the watchlist and the three indices in one batch (`/q=` endpoint, GBK text). Requests carry stock symbols only — no account, cookie or identifying data. |
+| `net:proxy.finance.qq.com` | no | Symbol search completion (smartbox) and daily K-line / intraday data (`/ifzqgtimg/...`). Requests carry only the search keyword or the symbol. |
+
+- Both hosts are public Tencent Finance quote endpoints, not an official open platform; they may be rate-limited or change fields. Continuity and accuracy are not guaranteed, and the data is for viewing only — not investment advice.
+- The network capabilities are optional: if denied, the plugin still opens and shows the stored snapshot, it just cannot refresh or search.
+- The plugin requests no `process:`, file-system or clipboard capabilities, contains no telemetry, and sends nothing to third-party servers.
+
 ## Plugin specification mapping
 
 | Item | Implementation |
