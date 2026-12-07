@@ -95,7 +95,7 @@ WebView setInterval (3-300s, default 10s)
 ```text
 openidea-stock-quotes/
 ├─ plugin.toml                  # manifest: identity, API, capabilities, commands, views, status bar
-├─ Cargo.toml                   # cdylib, SDK pinned at tag v0.1.39 (API 1.3)
+├─ Cargo.toml                   # cdylib, SDK pinned at tag v0.1.58 (API 1.20, matches IDE v0.1.58)
 ├─ LICENSE / README.md / README.en.md
 ├─ src/
 │  ├─ lib.rs                    # Plugin + Views entry, message protocol, command dispatch, snapshots
@@ -113,14 +113,14 @@ openidea-stock-quotes/
 ## Build, debug and install
 
 ```sh
-cargo install --locked --git https://github.com/l0ng-ai/openidea --tag v0.1.39 ide-host --bin openidea-plugin
+cargo install --locked --git https://github.com/l0ng-ai/openidea --tag v0.1.58 ide-host --bin openidea-plugin
 rustup target add wasm32-wasip2
 cargo test
 openidea-plugin build          # produces dist/plugin.wasm and runs check
 openidea-plugin link .         # links to the local IDE; reload to take effect
 ```
 
-`check` validates the manifest, contributions, component API version and capabilities; the reported `plugin API` should be `1.3`. Run `Stock Quotes: Show Quotes Panel` from the command palette to open the view.
+`check` validates the manifest, contributions, component API version and capabilities; the reported `plugin API` should be `1.20`. Run `Stock Quotes: Show Quotes Panel` from the command palette to open the view.
 
 In **Settings › Plugins**, the linked plugin appears under "Linked for development" with a "Needs authorization" state. Select it, choose **View Permissions…** and allow. During development, run `openidea-plugin build` after code changes and click **Reload from disk** in the plugin details.
 

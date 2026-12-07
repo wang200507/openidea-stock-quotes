@@ -85,7 +85,7 @@ fn parse_market_code(lower: &str) -> Result<String, Error> {
             return Ok(format!("us{}", rest.to_ascii_uppercase()));
         }
     }
-    Err(Error::Invalid("not a market code"))
+    Err(Error::Invalid("not a market code".to_string()))
 }
 
 pub fn market_of(symbol: &str) -> &str {

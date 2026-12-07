@@ -17,7 +17,7 @@ use openidea_plugin::{
     Context, Error, Invocation, PickItem, Plugin, StatusItem, host, register_plugin,
     views::{View, ViewEvent, Viewport, Views},
 };
-use state::{DEFAULT_INTERVAL_SECS, INTERVAL_KEY, State};
+use state::{INTERVAL_KEY, State};
 
 const VIEW_WATCHLIST: &str = "watchlist";
 const STATUS_ID: &str = "stockquotes.index";
@@ -301,6 +301,7 @@ register_plugin!(StockPlugin, views);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::DEFAULT_INTERVAL_SECS;
     use encoding_rs::GBK;
     use openidea_plugin::{HttpResponse, mock::MockHost};
 

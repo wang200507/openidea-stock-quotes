@@ -95,7 +95,7 @@ WebView setInterval (3–300s, 默认 10s)
 ```text
 openidea-stock-quotes/
 ├─ plugin.toml                  # 清单：身份、API、能力、命令、视图、状态栏
-├─ Cargo.toml                   # cdylib，SDK 固定 tag v0.1.39（API 1.3）
+├─ Cargo.toml                   # cdylib，SDK 固定 tag v0.1.58（API 1.20，匹配 IDE v0.1.58）
 ├─ LICENSE / README.md / README.en.md
 ├─ src/
 │  ├─ lib.rs                    # Plugin + Views 入口、消息协议、命令分发、快照输出
@@ -113,14 +113,14 @@ openidea-stock-quotes/
 ## 构建、调试与安装
 
 ```sh
-cargo install --locked --git https://github.com/l0ng-ai/openidea --tag v0.1.39 ide-host --bin openidea-plugin
+cargo install --locked --git https://github.com/l0ng-ai/openidea --tag v0.1.58 ide-host --bin openidea-plugin
 rustup target add wasm32-wasip2
 cargo test
 openidea-plugin build          # 产出 dist/plugin.wasm，并执行 check
 openidea-plugin link .         # 链接到本机 IDE，Reload 后生效
 ```
 
-`check` 会校验清单、贡献点、组件 API 版本与能力；输出中的 `plugin API` 应为 `1.3`。命令面板运行 `Stock Quotes: 显示行情面板` 打开视图。
+`check` 会校验清单、贡献点、组件 API 版本与能力；输出中的 `plugin API` 应为 `1.20`。命令面板运行 `Stock Quotes: 显示行情面板` 打开视图。
 
 在 **设置 › 插件** 中，链接插件出现在「为开发而链接」分组下，状态为「需要授权」。选中后点「查看权限…」并允许；开发循环里改代码后执行 `openidea-plugin build`，再在插件详情点「从磁盘重新加载」。
 

@@ -135,6 +135,7 @@ mod tests {
         let h = mock();
         h.on_fetch(|_| Ok(HttpResponse { status: 200, headers: vec![], body: b"bad".to_vec() }));
         let mut s = State::load();
+        s.watch.push(WatchItem { symbol: "sh600519".into(), ..Default::default() });
         s.snapshot = Some(Snapshot { fetched_at: 1, source: "旧缓存".into(), quotes: vec![] });
         sync(&mut s, true).unwrap();
         assert_eq!(s.snapshot.unwrap().source, "旧缓存");
