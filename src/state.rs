@@ -1,7 +1,10 @@
 //! Persisted state. The wasm instance is reclaimed after five idle minutes,
 //! so `host::storage` is the only source of truth; memory is just a cache.
 
-use crate::model::{Snapshot, WatchItem};
+use crate::{
+    model::{Snapshot, WatchItem},
+    prefs::Prefs,
+};
 use openidea_plugin::{Error, LogLevel, host};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,8 +12,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const WATCH: &str = "watch.v1";
 const QUOTES: &str = "quotes.v1";
 const META: &str = "meta.v1";
-pub const INTERVAL_KEY: &str = "web.intervalSec";
-pub const DEFAULT_INTERVAL_SECS: u32 = 10;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -19,17 +20,12 @@ pub struct Meta {
     pub last_error: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
     pub watch: Vec<WatchItem>,
     pub snapshot: Option<Snapshot>,
     pub meta: Meta,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        Self { watch: Vec::new(), snapshot: None, meta: Meta::default() }
-    }
+    pub prefs: Prefs,
 }
 
 pub fn now_secs() -> i64 {
@@ -60,6 +56,7 @@ impl State {
             watch: read(WATCH, Vec::new()),
             snapshot: read(QUOTES, None),
             meta: read(META, Meta::default()),
+            prefs: Prefs::load(),
         };
         if state.watch.len() > crate::model::MAX_WATCH {
             state.watch.truncate(crate::model::MAX_WATCH);
@@ -82,6 +79,10 @@ impl State {
         write(META, &self.meta)
     }
 
+    pub fn save_prefs(&self) -> Result<(), Error> {
+        self.prefs.save()
+    }
+
     pub fn status_text(&self) -> String {
         let base = match &self.snapshot {
             Some(s) => {
@@ -96,16 +97,6 @@ impl State {
             None => base,
         }
     }
-}
-
-/// Page refresh interval, persisted by the WebView (it has no local storage).
-pub fn interval_sec() -> u32 {
-    host::storage::get(INTERVAL_KEY)
-        .ok()
-        .flatten()
-        .and_then(|s| s.trim().parse::<u32>().ok())
-        .unwrap_or(DEFAULT_INTERVAL_SECS)
-        .clamp(3, 300)
 }
 
 /// Beijing-time clock for a Unix timestamp.
@@ -134,17 +125,20 @@ mod tests {
     fn load_and_save_round_trip() {
         let _h = MockHost::install().with_capabilities(&["storage"]);
         let mut s = State::load();
-        s.watch.push(WatchItem { symbol: "sh600519".into(), alias: None });
+        s.watch.push(WatchItem { symbol: "sh600519".into(), ..Default::default() });
         s.snapshot = Some(Snapshot {
             fetched_at: 123,
             source: "腾讯行情".into(),
             quotes: vec![Quote { symbol: "sh600519".into(), ..Default::default() }],
+            indices: vec![Quote { symbol: "sh000001".into(), ..Default::default() }],
         });
         s.save_watch().unwrap();
         s.save_snapshot().unwrap();
         let restored = State::load();
         assert_eq!(restored.watch, s.watch);
-        assert_eq!(restored.snapshot.unwrap().fetched_at, 123);
+        let snap = restored.snapshot.unwrap();
+        assert_eq!(snap.fetched_at, 123);
+        assert_eq!(snap.indices.len(), 1);
     }
 
     #[test]
@@ -158,20 +152,20 @@ mod tests {
     }
 
     #[test]
-    fn interval_is_clamped() {
+    fn prefs_survive_a_reload() {
         let _h = MockHost::install().with_capabilities(&["storage"]);
-        assert_eq!(interval_sec(), DEFAULT_INTERVAL_SECS);
-        host::storage::set(INTERVAL_KEY, "999").unwrap();
-        assert_eq!(interval_sec(), 300);
-        host::storage::set(INTERVAL_KEY, "1").unwrap();
-        assert_eq!(interval_sec(), 3);
+        let mut s = State::load();
+        s.prefs.layout = "table".into();
+        s.save_prefs().unwrap();
+        assert_eq!(State::load().prefs.layout, "table");
     }
 
     #[test]
     fn status_reports_stale_and_error() {
         let _h = MockHost::install().with_capabilities(&["storage"]);
         let mut s = State::load();
-        s.snapshot = Some(Snapshot { fetched_at: now_secs() - 500, source: "腾讯行情".into(), quotes: vec![] });
+        s.snapshot =
+            Some(Snapshot { fetched_at: now_secs() - 500, source: "腾讯行情".into(), ..Default::default() });
         s.meta.last_error = Some("HTTP 500".into());
         let text = s.status_text();
         assert!(text.contains("陈旧"));

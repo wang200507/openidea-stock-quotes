@@ -6,12 +6,51 @@ use serde::{Deserialize, Serialize};
 /// Keep batch quote URLs short and the panel responsive.
 pub const MAX_WATCH: usize = 100;
 
+/// Benchmark indices shown in the index bar, in display order.
+pub const INDICES: [(&str, &str); 3] = [
+    ("sh000001", "上证指数"),
+    ("sz399001", "深证成指"),
+    ("sz399006", "创业板指"),
+];
+
+pub fn is_index(symbol: &str) -> bool {
+    INDICES.iter().any(|(s, _)| *s == symbol)
+}
+
+/// Which tab a watched symbol lives in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Group {
+    #[default]
+    Watch,
+    Hold,
+}
+
+impl Group {
+    pub fn parse(raw: &str) -> Option<Group> {
+        match raw {
+            "watch" => Some(Group::Watch),
+            "hold" => Some(Group::Hold),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WatchItem {
     /// Tencent-style symbol: sh600519 / sz000001 / bj430047 / hk00700 / usAAPL.
     pub symbol: String,
     /// Optional display alias entered by the user.
+    #[serde(default)]
     pub alias: Option<String>,
+    #[serde(default)]
+    pub group: Group,
+    /// Cost price per share, for the holding tab.
+    #[serde(default)]
+    pub cost: Option<f64>,
+    /// Position size in shares, for the holding tab.
+    #[serde(default)]
+    pub shares: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -27,10 +66,30 @@ pub struct Quote {
     pub change_pct: Option<f64>,
     /// Raw volume as reported by the source: lots for A-shares, shares for HK/US.
     pub volume: Option<f64>,
-    /// Raw turnover in the source currency.
+    /// Raw turnover in the source currency (A-shares report 万元).
     pub turnover: Option<f64>,
     /// Source timestamp, already formatted for display.
     pub time_text: String,
+    /// Intraday amplitude in percent, reported by the source.
+    #[serde(default)]
+    pub amplitude: Option<f64>,
+    #[serde(default)]
+    pub turnover_rate: Option<f64>,
+    #[serde(default)]
+    pub pe_ttm: Option<f64>,
+    /// A-share only: the source reuses these positions for other fields elsewhere.
+    #[serde(default)]
+    pub pb: Option<f64>,
+    #[serde(default)]
+    pub volume_ratio: Option<f64>,
+    #[serde(default)]
+    pub avg_price: Option<f64>,
+    #[serde(default)]
+    pub limit_up: Option<f64>,
+    #[serde(default)]
+    pub limit_down: Option<f64>,
+    #[serde(default)]
+    pub market_cap: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -39,6 +98,9 @@ pub struct Snapshot {
     pub fetched_at: i64,
     pub source: String,
     pub quotes: Vec<Quote>,
+    /// Benchmark indices of the same frame, kept apart from the watchlist.
+    #[serde(default)]
+    pub indices: Vec<Quote>,
 }
 
 /// Accept explicit Tencent codes and bare 6-digit A-share codes.
@@ -92,16 +154,8 @@ pub fn market_of(symbol: &str) -> &str {
     if symbol.len() >= 2 { &symbol[..2] } else { "" }
 }
 
-pub fn precision_of(symbol: &str) -> usize {
-    if market_of(symbol) == "hk" { 3 } else { 2 }
-}
-
-pub fn volume_unit(symbol: &str) -> &'static str {
-    if market_of(symbol) == "sh" || market_of(symbol) == "sz" || market_of(symbol) == "bj" {
-        "手"
-    } else {
-        "股"
-    }
+pub fn is_a_share(symbol: &str) -> bool {
+    matches!(market_of(symbol), "sh" | "sz" | "bj")
 }
 
 /// `20261207142522` -> `2026-12-07 14:25:22`; HK/US already carry a
@@ -155,11 +209,25 @@ mod tests {
     }
 
     #[test]
-    fn derives_display_hints_from_market() {
-        assert_eq!(precision_of("hk00700"), 3);
-        assert_eq!(precision_of("sh600519"), 2);
-        assert_eq!(volume_unit("sz000001"), "手");
-        assert_eq!(volume_unit("usAAPL"), "股");
+    fn index_symbols_are_recognised() {
+        assert!(is_index("sh000001"));
+        assert!(is_index("sz399006"));
+        assert!(!is_index("sz000001"));
+        assert_eq!(INDICES.len(), 3);
+    }
+
+    #[test]
+    fn old_watch_items_still_load() {
+        let item: WatchItem = serde_json::from_str(r#"{"symbol":"sh600519","alias":null}"#).unwrap();
+        assert_eq!(item.group, Group::Watch);
+        assert_eq!(item.cost, None);
+    }
+
+    #[test]
+    fn group_round_trips() {
+        assert_eq!(Group::parse("hold"), Some(Group::Hold));
+        assert_eq!(Group::parse("nope"), None);
+        assert_eq!(serde_json::to_string(&Group::Hold).unwrap(), "\"hold\"");
     }
 
     #[test]

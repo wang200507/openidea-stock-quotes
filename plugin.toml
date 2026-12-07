@@ -1,11 +1,11 @@
 id = "wang200507.stock-quotes"
 name = "Stock Quotes 实时股票"
-version = "0.1.0"
-description = "OpenIDEA 侧边栏实时股票行情：代码/名称/拼音搜索，现价、涨跌额、涨跌幅、成交量与更新时间，面板内定时刷新，支持 A 股、港股与美股。"
+version = "0.2.0"
+description = "OpenIDEA 侧边栏实时股票盯盘：卡片 / 表格双视图、自选与持仓分组、大盘指数条、日内区间与振幅、列可配置排序、隐藏模式、涨跌提醒，支持 A 股、港股与美股。"
 authors = ["wang200507"]
 license = "MIT"
 homepage = "https://github.com/wang200507/openidea-stock-quotes"
-change-notes = "0.1.0 — 首个版本：腾讯行情批量报价 + 联想搜索、自选股本地持久化、面板内 3–300 秒可配置刷新、A 股/港股/美股基础行情展示。"
+change-notes = "0.2.0 — 卡片 / 表格双视图与自选 / 持仓分组；大盘指数条与市场状态；日内区间条、振幅与扩展明细；表格列预设、勾选与拖拽排序；隐藏模式与状态栏选项；涨跌提醒；面板内搜索联想与设置面板。"
 categories = ["tools"]
 icon = "icons/plugin.svg"
 icon-dark = "icons/plugin-dark.svg"
@@ -43,6 +43,16 @@ title = "Stock Quotes: 显示行情面板"
 category = "Stock Quotes"
 
 [[contributes.commands]]
+id = "toggle-hide"
+title = "Stock Quotes: 切换隐藏模式"
+category = "Stock Quotes"
+
+[[contributes.commands]]
+id = "reset-prefs"
+title = "Stock Quotes: 恢复默认设置"
+category = "Stock Quotes"
+
+[[contributes.commands]]
 id = "test-connection"
 title = "Stock Quotes: 测试行情源"
 category = "Stock Quotes"
@@ -51,12 +61,17 @@ category = "Stock Quotes"
 command = "refresh"
 key = "Ctrl+Alt+Shift+S"
 
+[[contributes.keymaps]]
+command = "toggle-hide"
+key = "Alt+Shift+H"
+
 [[contributes.views]]
 id = "watchlist"
 title = "实时股票"
 icon = "icons/view.svg"
 location = "right"
-web = "web/panel.html"
+header = "none"
+web = "web/board.html"
 
 [[contributes.statusBar]]
 id = "stockquotes.index"

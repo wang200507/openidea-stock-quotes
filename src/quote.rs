@@ -2,9 +2,10 @@
 //!
 //! The endpoint returns one `v_<symbol>="field~field~...";` statement per
 //! symbol, encoded as GBK. Field positions were verified against live
-//! responses on 2026-12-07 for A-shares, HK and US listings.
+//! responses on 2026-12-07 for A-shares, HK, US listings and the three
+//! benchmark indices, which share the same layout.
 
-use crate::model::{Quote, format_time};
+use crate::model::{Quote, format_time, is_a_share};
 use encoding_rs::GBK;
 
 const F_NAME: usize = 1;
@@ -20,6 +21,17 @@ const F_LOW: usize = 34;
 const F_VOLUME_GLOBAL: usize = 36;
 const F_TURNOVER_GLOBAL: usize = 37;
 const F_VOLUME_A: usize = 6;
+const F_TURNOVER_RATE: usize = 38;
+const F_PE_TTM: usize = 39;
+const F_AMPLITUDE: usize = 43;
+const F_FLOAT_CAP: usize = 44;
+const F_MARKET_CAP: usize = 45;
+// A-share only: HK and US reuse these positions for unrelated fields.
+const F_PB_A: usize = 46;
+const F_LIMIT_UP_A: usize = 47;
+const F_LIMIT_DOWN_A: usize = 48;
+const F_VOLUME_RATIO_A: usize = 49;
+const F_AVG_PRICE_A: usize = 51;
 const MIN_FIELDS: usize = 38;
 
 fn num(field: Option<&str>) -> Option<f64> {
@@ -28,10 +40,6 @@ fn num(field: Option<&str>) -> Option<f64> {
         return None;
     }
     field.parse::<f64>().ok().filter(|v| v.is_finite())
-}
-
-fn is_a_share(symbol: &str) -> bool {
-    matches!(&symbol[..symbol.len().min(2)], "sh" | "sz" | "bj")
 }
 
 /// Parse every usable statement. A malformed statement is skipped rather than
@@ -58,20 +66,31 @@ pub fn parse_tencent(bytes: &[u8]) -> Result<Vec<Quote>, String> {
             continue;
         }
 
-        let volume_at = if is_a_share(symbol) { F_VOLUME_A } else { F_VOLUME_GLOBAL };
+        let a_share = is_a_share(symbol);
+        let at = |i: usize| num(fields.get(i).copied());
+        let volume_at = if a_share { F_VOLUME_A } else { F_VOLUME_GLOBAL };
         quotes.push(Quote {
             symbol: symbol.to_string(),
             name: fields[F_NAME].trim().to_string(),
-            price: num(fields.get(F_PRICE).copied()),
-            prev_close: num(fields.get(F_PREV_CLOSE).copied()),
-            open: num(fields.get(F_OPEN).copied()),
-            high: num(fields.get(F_HIGH).copied()),
-            low: num(fields.get(F_LOW).copied()),
-            change: num(fields.get(F_CHANGE).copied()),
-            change_pct: num(fields.get(F_CHANGE_PCT).copied()),
-            volume: num(fields.get(volume_at).copied()),
-            turnover: num(fields.get(F_TURNOVER_GLOBAL).copied()),
+            price: at(F_PRICE),
+            prev_close: at(F_PREV_CLOSE),
+            open: at(F_OPEN),
+            high: at(F_HIGH),
+            low: at(F_LOW),
+            change: at(F_CHANGE),
+            change_pct: at(F_CHANGE_PCT),
+            volume: at(volume_at),
+            turnover: at(F_TURNOVER_GLOBAL),
             time_text: format_time(fields.get(F_TIME).copied().unwrap_or("")),
+            amplitude: at(F_AMPLITUDE),
+            turnover_rate: at(F_TURNOVER_RATE),
+            pe_ttm: at(F_PE_TTM),
+            pb: if a_share { at(F_PB_A) } else { None },
+            volume_ratio: if a_share { at(F_VOLUME_RATIO_A) } else { None },
+            avg_price: if a_share { at(F_AVG_PRICE_A) } else { None },
+            limit_up: if a_share { at(F_LIMIT_UP_A) } else { None },
+            limit_down: if a_share { at(F_LIMIT_DOWN_A) } else { None },
+            market_cap: at(F_MARKET_CAP).or_else(|| at(F_FLOAT_CAP)),
         });
     }
 
@@ -91,7 +110,7 @@ mod tests {
     }
 
     fn frame(symbol: &str, fields: &[(usize, &str)]) -> String {
-        let mut all = vec![""; MIN_FIELDS + 1];
+        let mut all = vec![""; MIN_FIELDS + 14];
         for (index, value) in fields {
             all[*index] = value;
         }
@@ -111,6 +130,15 @@ mod tests {
             (F_HIGH, "1530.00"),
             (F_LOW, "1507.50"),
             (F_TURNOVER_GLOBAL, "516847"),
+            (F_AMPLITUDE, "1.68"),
+            (F_TURNOVER_RATE, "0.35"),
+            (F_PE_TTM, "23.32"),
+            (F_PB_A, "7.07"),
+            (F_VOLUME_RATIO_A, "1.01"),
+            (F_AVG_PRICE_A, "1523.47"),
+            (F_LIMIT_UP_A, "1664.30"),
+            (F_LIMIT_DOWN_A, "1361.70"),
+            (F_MARKET_CAP, "19162.25"),
         ]
     }
 
@@ -124,6 +152,13 @@ mod tests {
         assert_eq!(q[0].change_pct, Some(1.09));
         assert_eq!(q[0].volume, Some(33_969.0));
         assert_eq!(q[0].time_text, "2026-12-07 14:24:49");
+        assert_eq!(q[0].amplitude, Some(1.68));
+        assert_eq!(q[0].turnover_rate, Some(0.35));
+        assert_eq!(q[0].pb, Some(7.07));
+        assert_eq!(q[0].volume_ratio, Some(1.01));
+        assert_eq!(q[0].avg_price, Some(1523.47));
+        assert_eq!(q[0].limit_up, Some(1664.30));
+        assert_eq!(q[0].market_cap, Some(19_162.25));
     }
 
     #[test]
@@ -141,8 +176,22 @@ mod tests {
         assert_eq!(q[0].symbol, "hk00700");
         assert_eq!(q[0].volume, Some(14_082_603.0));
         assert_eq!(q[0].time_text, "2026/12/07 14:10:18");
+        // A-share-only positions must stay empty elsewhere.
+        assert_eq!(q[0].pb, None);
+        assert_eq!(q[0].limit_up, None);
         assert_eq!(q[1].symbol, "usAAPL");
         assert_eq!(q[1].volume, Some(34_402_411.0));
+    }
+
+    #[test]
+    fn parses_indices_like_stocks() {
+        let mut idx = common();
+        idx.push((F_NAME, "上证指数"));
+        let body = gbk(&frame("sh000001", &idx));
+        let q = parse_tencent(&body).unwrap();
+        assert_eq!(q[0].symbol, "sh000001");
+        assert_eq!(q[0].name, "上证指数");
+        assert_eq!(q[0].change_pct, Some(1.09));
     }
 
     #[test]
@@ -157,6 +206,7 @@ mod tests {
         let q = parse_tencent(&body).unwrap();
         assert_eq!(q[0].price, None);
         assert_eq!(q[0].volume, None);
+        assert_eq!(q[0].amplitude, None);
         assert_eq!(q[0].name, "停牌股");
     }
 }

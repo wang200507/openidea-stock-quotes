@@ -7,71 +7,40 @@
 //! delivers while the plugin is inactive.
 
 mod chart;
+mod market;
 mod model;
+mod prefs;
 mod quote;
 mod search;
 mod state;
 mod sync;
 
-use model::{Quote, WatchItem};
+use model::{Group, INDICES, Quote, WatchItem};
 use openidea_plugin::{
-    Context, Error, Invocation, PickItem, Plugin, StatusItem, host, register_plugin,
+    Context, Error, Invocation, NotificationLevel, PickItem, Plugin, StatusItem, host,
+    register_plugin,
     views::{View, ViewEvent, Viewport, Views},
 };
-use state::{INTERVAL_KEY, State};
+use prefs::Prefs;
+use state::State;
 
 const VIEW_WATCHLIST: &str = "watchlist";
 const STATUS_ID: &str = "stockquotes.index";
 
 pub struct StockPlugin {
     state: State,
+    /// Last alerted direction per symbol, so a threshold crossing notifies once.
+    alerted: Vec<(String, i8)>,
 }
 
 impl Default for StockPlugin {
     fn default() -> Self {
-        Self { state: State::default() }
+        Self { state: State::default(), alerted: Vec::new() }
     }
 }
 
-fn fmt_num(value: Option<f64>, precision: usize) -> String {
-    value
-        .map(|v| format!("{:.*}", precision, v))
-        .unwrap_or_else(|| "—".into())
-}
-
-fn fmt_signed(value: Option<f64>) -> String {
-    value.map(|v| format!("{v:+.2}")).unwrap_or_else(|| "—".into())
-}
-
-fn fmt_pct(value: Option<f64>) -> String {
-    value.map(|v| format!("{v:+.2}%")).unwrap_or_else(|| "—".into())
-}
-
-fn fmt_volume(value: Option<f64>, unit: &str) -> String {
-    match value {
-        Some(v) if v >= 10_000.0 => format!("{:.2}万{unit}", v / 10_000.0),
-        Some(v) => format!("{v:.0}{unit}"),
-        None => "—".into(),
-    }
-}
-
-fn cells_of(item: &WatchItem, quote: Option<&Quote>) -> Vec<String> {
-    let symbol = &item.symbol;
-    let precision = model::precision_of(symbol);
-    let name = item.alias.clone().or_else(|| quote.map(|q| q.name.clone()))
-        .unwrap_or_else(|| symbol.clone());
-    let time = quote
-        .map(|q| if q.time_text.is_empty() { "—".into() } else { q.time_text.clone() })
-        .unwrap_or_else(|| "—".into());
-    vec![
-        symbol.clone(),
-        name,
-        fmt_num(quote.and_then(|q| q.price), precision),
-        fmt_signed(quote.and_then(|q| q.change)),
-        fmt_pct(quote.and_then(|q| q.change_pct)),
-        fmt_volume(quote.and_then(|q| q.volume), model::volume_unit(symbol)),
-        time,
-    ]
+fn quote_of<'a>(state: &'a State, symbol: &str) -> Option<&'a Quote> {
+    state.snapshot.as_ref().and_then(|s| s.quotes.iter().find(|q| q.symbol == symbol))
 }
 
 /// One message shape for the page. The page only renders; it never fetches.
@@ -80,44 +49,118 @@ fn snapshot_json(state: &State) -> String {
         .watch
         .iter()
         .map(|item| {
-            let quote = state.snapshot.as_ref().and_then(|s| {
-                s.quotes.iter().find(|q| q.symbol == item.symbol)
-            });
-            let cells = cells_of(item, quote);
             serde_json::json!({
                 "symbol": item.symbol,
-                "cells": cells,
-                "quote": quote,
+                "group": item.group,
+                "alias": item.alias,
+                "cost": item.cost,
+                "shares": item.shares,
+                "quote": quote_of(state, &item.symbol),
             })
         })
         .collect();
+
+    let indices: Vec<&Quote> = state
+        .snapshot
+        .as_ref()
+        .map(|s| {
+            INDICES
+                .iter()
+                .filter_map(|(symbol, _)| s.indices.iter().find(|q| q.symbol == *symbol))
+                .collect()
+        })
+        .unwrap_or_default();
+
     let (clock, age) = match &state.snapshot {
         Some(s) => (state::clock_of(s.fetched_at), state::now_secs().saturating_sub(s.fetched_at)),
         None => (String::new(), -1),
     };
+    let quote_day = indices
+        .first()
+        .and_then(|q| q.time_text.get(..10))
+        .filter(|d| d.len() == 10);
+    let market = market::status(state::now_secs(), quote_day);
+    let watch_count = state.watch.iter().filter(|w| w.group == Group::Watch).count();
+
     serde_json::json!({
         "type": "snapshot",
-        "columns": ["代码", "名称", "现价", "涨跌额", "涨跌幅", "成交量", "更新时间"],
         "rows": rows,
+        "indices": indices,
+        "counts": { "watch": watch_count, "hold": state.watch.len() - watch_count },
+        "prefs": state.prefs,
+        "market": { "label": market.label, "live": market.live },
         "source": state.snapshot.as_ref().map(|s| s.source.as_str()).unwrap_or(""),
         "fetchedAt": state.snapshot.as_ref().map(|s| s.fetched_at).unwrap_or(0),
         "clock": clock,
         "ageSec": age,
         "error": state.meta.last_error,
         "status": state.status_text(),
-        "intervalSec": state::interval_sec(),
     })
     .to_string()
 }
 
+fn status_text(state: &State) -> String {
+    if state.prefs.hidden {
+        return "盯盘 · 已隐藏".into();
+    }
+    match state.prefs.status_bar.as_str() {
+        "watch" => {
+            let (mut up, mut down) = (0, 0);
+            for item in &state.watch {
+                match quote_of(state, &item.symbol).and_then(|q| q.change_pct) {
+                    Some(p) if p > 0.0 => up += 1,
+                    Some(p) if p < 0.0 => down += 1,
+                    _ => {}
+                }
+            }
+            format!("{} 只 · 涨 {} 跌 {}", state.watch.len(), up, down)
+        }
+        _ => state
+            .snapshot
+            .as_ref()
+            .and_then(|s| s.indices.iter().find(|q| q.symbol == "sh000001"))
+            .map(|q| {
+                format!(
+                    "上证 {} {}{:.2}%",
+                    q.price.map(|p| format!("{p:.2}")).unwrap_or_else(|| "—".into()),
+                    if q.change_pct.unwrap_or(0.0) >= 0.0 { "+" } else { "" },
+                    q.change_pct.unwrap_or(0.0)
+                )
+            })
+            .unwrap_or_else(|| "行情 —".into()),
+    }
+}
+
 pub(crate) fn publish(state: &State) {
     let _ = host::post_view_message(VIEW_WATCHLIST, &snapshot_json(state));
+    if state.prefs.status_bar == "off" {
+        host::remove_status_item(STATUS_ID);
+        return;
+    }
     let status = StatusItem {
-        text: format!("{} 只行情", state.watch.len()),
+        text: status_text(state),
         tooltip: Some(state.status_text()),
         command: Some("refresh".into()),
     };
     let _ = host::set_status_item(STATUS_ID, &status);
+}
+
+fn notice(level: &str, text: &str) {
+    let payload = serde_json::json!({ "type": "notice", "level": level, "text": text });
+    let _ = host::post_view_message(VIEW_WATCHLIST, &payload.to_string());
+}
+
+fn post_search(keyword: &str, found: &[(String, String)], error: &str) {
+    let payload = serde_json::json!({
+        "type": "search",
+        "keyword": keyword,
+        "results": found
+            .iter()
+            .map(|(s, n)| serde_json::json!({ "symbol": s, "name": n }))
+            .collect::<Vec<_>>(),
+        "error": error,
+    });
+    let _ = host::post_view_message(VIEW_WATCHLIST, &payload.to_string());
 }
 
 fn add_symbol(state: &mut State, symbol: &str) -> Result<(), Error> {
@@ -125,7 +168,7 @@ fn add_symbol(state: &mut State, symbol: &str) -> Result<(), Error> {
         return Err(Error::Invalid(format!("自选股最多 {} 只", model::MAX_WATCH)));
     }
     if !state.watch.iter().any(|w| w.symbol == symbol) {
-        state.watch.push(WatchItem { symbol: symbol.to_string(), alias: None });
+        state.watch.push(WatchItem { symbol: symbol.to_string(), ..Default::default() });
         let _ = state.save_watch();
     }
     sync::sync(state, true)
@@ -146,6 +189,138 @@ fn pick_symbol(state: &State, arg: Option<&str>, title: &str) -> Result<Option<S
     Ok(host::pick(title, &items)?)
 }
 
+impl StockPlugin {
+    /// Resolve whatever the user typed: a code adds directly, anything else
+    /// goes through search. From the panel the candidates go back to the page
+    /// as a dropdown; from the command palette the host picker is used.
+    fn add_typed(&mut self, typed: &str, from_view: bool) -> Result<Option<String>, Error> {
+        let keyword = typed.trim();
+        if keyword.is_empty() {
+            return Ok(None);
+        }
+        if let Ok(symbol) = model::normalize(keyword) {
+            add_symbol(&mut self.state, &symbol)?;
+            return Ok(Some(format!("已添加 {symbol}")));
+        }
+        let found = search::search_symbols(keyword)?;
+        match found.len() {
+            0 => Err(Error::Invalid(format!("未找到匹配 “{keyword}” 的股票"))),
+            1 => {
+                add_symbol(&mut self.state, &found[0].0)?;
+                Ok(Some(format!("已添加 {}", found[0].0)))
+            }
+            _ if from_view => {
+                post_search(keyword, &found, "");
+                Ok(None)
+            }
+            _ => {
+                let items: Vec<PickItem> = found
+                    .iter()
+                    .map(|(s, n)| PickItem::new(s.as_str(), n.as_str()))
+                    .collect();
+                match host::pick("选择股票", &items)? {
+                    Some(s) => {
+                        add_symbol(&mut self.state, &s)?;
+                        Ok(Some(format!("已添加 {s}")))
+                    }
+                    None => Ok(None),
+                }
+            }
+        }
+    }
+
+    fn set_group(&mut self, symbol: &str, group: Group) {
+        if let Some(item) = self.state.watch.iter_mut().find(|w| w.symbol == symbol) {
+            item.group = group;
+            let _ = self.state.save_watch();
+        }
+    }
+
+    fn edit_item(&mut self, symbol: &str, msg: &serde_json::Value) {
+        let Some(item) = self.state.watch.iter_mut().find(|w| w.symbol == symbol) else {
+            return;
+        };
+        if let Some(alias) = msg.get("alias").and_then(|v| v.as_str()) {
+            let alias = alias.trim();
+            item.alias = (!alias.is_empty()).then(|| alias.to_string());
+        }
+        let positive = |key: &str| {
+            msg.get(key)
+                .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite() && *v > 0.0)
+        };
+        item.cost = positive("cost");
+        item.shares = positive("shares");
+        let _ = self.state.save_watch();
+    }
+
+    /// Move `symbol` in front of `before` (or to the end when `before` is
+    /// absent). The page sends this after a drag, so the order survives.
+    fn move_item(&mut self, symbol: &str, before: Option<&str>) {
+        let Some(from) = self.state.watch.iter().position(|w| w.symbol == symbol) else {
+            return;
+        };
+        let item = self.state.watch.remove(from);
+        let at = before
+            .and_then(|b| self.state.watch.iter().position(|w| w.symbol == b))
+            .unwrap_or(self.state.watch.len());
+        self.state.watch.insert(at, item);
+        let _ = self.state.save_watch();
+    }
+
+    fn set_prefs(&mut self, patch: &serde_json::Value) {
+        if self.state.prefs.apply(patch) {
+            let _ = self.state.save_prefs();
+        }
+    }
+
+    fn check_alerts(&mut self) {
+        let threshold = self.state.prefs.alert_pct;
+        if threshold <= 0.0 {
+            self.alerted.clear();
+            return;
+        }
+        let Some(snapshot) = self.state.snapshot.as_ref() else { return };
+        for item in &self.state.watch {
+            let Some(quote) = snapshot.quotes.iter().find(|q| q.symbol == item.symbol) else {
+                continue;
+            };
+            let Some(pct) = quote.change_pct else { continue };
+            let dir = if pct >= threshold {
+                1
+            } else if pct <= -threshold {
+                -1
+            } else {
+                0
+            };
+            let previous = self
+                .alerted
+                .iter()
+                .find(|(s, _)| *s == item.symbol)
+                .map(|(_, d)| *d)
+                .unwrap_or(0);
+            if dir != 0 && dir != previous {
+                let name = item.alias.clone().unwrap_or_else(|| quote.name.clone());
+                host::notify(
+                    NotificationLevel::Warning,
+                    "涨跌提醒",
+                    &format!("{name} {}{pct:.2}%", if dir > 0 { "+" } else { "" }),
+                );
+            }
+            match self.alerted.iter_mut().find(|(s, _)| *s == item.symbol) {
+                Some(entry) => entry.1 = dir,
+                None => self.alerted.push((item.symbol.clone(), dir)),
+            }
+        }
+    }
+
+    fn refresh(&mut self, force: bool) {
+        let _ = sync::sync(&mut self.state, force);
+        self.check_alerts();
+        publish(&self.state);
+    }
+}
+
 impl Plugin for StockPlugin {
     fn activate(&mut self, _ctx: &Context) -> Result<(), Error> {
         self.state = State::load();
@@ -161,13 +336,24 @@ impl Plugin for StockPlugin {
     ) -> Result<Option<String>, Error> {
         match id {
             "refresh" => {
-                sync::sync(&mut self.state, true)?;
-                publish(&self.state);
+                self.refresh(true);
                 Ok(Some(self.state.status_text()))
             }
             "reveal" => {
                 host::reveal_view(VIEW_WATCHLIST)?;
                 Ok(None)
+            }
+            "toggle-hide" => {
+                let hidden = !self.state.prefs.hidden;
+                self.set_prefs(&serde_json::json!({ "hidden": hidden }));
+                publish(&self.state);
+                Ok(Some(if hidden { "已隐藏行情" } else { "已显示行情" }.into()))
+            }
+            "reset-prefs" => {
+                self.state.prefs = Prefs::default();
+                let _ = self.state.save_prefs();
+                publish(&self.state);
+                Ok(Some("已恢复默认设置".into()))
             }
             "test-connection" => {
                 let before = self.state.meta.failures;
@@ -186,39 +372,9 @@ impl Plugin for StockPlugin {
                     _ => host::input("股票代码 / 名称 / 拼音首字母", None)?,
                 };
                 let Some(typed) = typed else { return Ok(None) };
-                let keyword = typed.trim();
-                if keyword.is_empty() {
-                    return Ok(None);
-                }
-                // A direct code skips the network search and goes straight to quotes.
-                if let Ok(symbol) = model::normalize(keyword) {
-                    add_symbol(&mut self.state, &symbol)?;
-                    publish(&self.state);
-                    return Ok(Some(format!("已添加 {symbol}")));
-                }
-                let found = search::search_symbols(keyword)?;
-                match found.len() {
-                    0 => Err(Error::Invalid(format!("未找到匹配 “{keyword}” 的股票"))),
-                    1 => {
-                        add_symbol(&mut self.state, &found[0].0)?;
-                        publish(&self.state);
-                        Ok(Some(format!("已添加 {}", found[0].0)))
-                    }
-                    _ => {
-                        let items: Vec<PickItem> = found
-                            .iter()
-                            .map(|(s, n)| PickItem::new(s.as_str(), n.as_str()))
-                            .collect();
-                        match host::pick("选择股票", &items)? {
-                            Some(s) => {
-                                add_symbol(&mut self.state, &s)?;
-                                publish(&self.state);
-                                Ok(Some(format!("已添加 {s}")))
-                            }
-                            None => Ok(None),
-                        }
-                    }
-                }
+                let added = self.add_typed(&typed, false)?;
+                publish(&self.state);
+                Ok(added)
             }
             "remove" => {
                 let Some(symbol) = pick_symbol(&self.state, arg, "移除自选股")? else {
@@ -259,47 +415,82 @@ impl Views for StockPlugin {
         let Ok(msg) = serde_json::from_str::<serde_json::Value>(&text) else {
             return Ok(());
         };
+        let symbol = msg.get("symbol").and_then(|v| v.as_str()).unwrap_or("").to_string();
         match msg.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-            "hello" => {
-                let _ = sync::sync(&mut self.state, false);
-                publish(&self.state);
-            }
-            "refresh" => {
-                let _ = sync::sync(&mut self.state, true);
-                publish(&self.state);
-            }
+            "hello" => self.refresh(false),
+            "refresh" => self.refresh(true),
             "add" => {
-                let _ = self.run_command("add", ctx, None);
+                let typed = msg
+                    .get("symbol")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .or_else(|| msg.get("keyword").and_then(|v| v.as_str()).map(str::to_string));
+                match typed {
+                    Some(typed) => match self.add_typed(&typed, true) {
+                        Ok(Some(done)) => notice("ok", &done),
+                        Ok(None) => {}
+                        Err(e) => notice("error", &e.to_string()),
+                    },
+                    None => {
+                        let _ = self.run_command("add", ctx, None);
+                    }
+                }
                 publish(&self.state);
             }
             "remove" => {
-                let Some(symbol) = msg.get("symbol").and_then(|v| v.as_str()) else {
+                if symbol.is_empty() {
                     return Ok(());
-                };
-                let _ = self.run_command("remove", ctx, Some(symbol));
+                }
+                self.state.watch.retain(|w| w.symbol != symbol);
+                let _ = self.state.save_watch();
                 publish(&self.state);
             }
             "open" => {
-                if let Some(symbol) = msg.get("symbol").and_then(|v| v.as_str()) {
-                    let _ = host::open_url(&model::quote_url(symbol));
+                if !symbol.is_empty() {
+                    let _ = host::open_url(&model::quote_url(&symbol));
                 }
             }
+            "group" => {
+                if let Some(group) = msg.get("group").and_then(|v| v.as_str()).and_then(Group::parse)
+                {
+                    self.set_group(&symbol, group);
+                    publish(&self.state);
+                }
+            }
+            "edit" => {
+                self.edit_item(&symbol, &msg);
+                publish(&self.state);
+            }
+            "move" => {
+                let before = msg.get("before").and_then(|v| v.as_str()).map(str::to_string);
+                self.move_item(&symbol, before.as_deref());
+                publish(&self.state);
+            }
             "prefs" => {
-                if let Some(n) = msg.get("intervalSec").and_then(|v| v.as_u64()) {
-                    let secs = (n as u32).clamp(3, 300).to_string();
-                    let _ = host::storage::set(INTERVAL_KEY, &secs);
+                if let Some(patch) = msg.get("patch") {
+                    self.set_prefs(patch);
                 }
                 publish(&self.state);
             }
+            "reset-prefs" => {
+                let _ = self.run_command("reset-prefs", ctx, None);
+            }
+            "search" => {
+                let keyword = msg.get("keyword").and_then(|v| v.as_str()).unwrap_or("");
+                match search::search_symbols(keyword) {
+                    Ok(found) => post_search(keyword, &found, ""),
+                    Err(e) => post_search(keyword, &[], &e.to_string()),
+                }
+            }
             "chart" => {
-                let Some(symbol) = msg.get("symbol").and_then(|v| v.as_str()) else {
+                if symbol.is_empty() {
                     return Ok(());
-                };
+                }
                 let kind = msg.get("kind").and_then(|v| v.as_str()).unwrap_or("kline");
                 let payload = if kind == "minute" {
-                    chart::minute_json(symbol)
+                    chart::minute_json(&symbol)
                 } else {
-                    chart::kline_json(symbol)
+                    chart::kline_json(&symbol)
                 };
                 let _ = host::post_view_message(VIEW_WATCHLIST, &payload);
             }
@@ -314,7 +505,6 @@ register_plugin!(StockPlugin, views);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::DEFAULT_INTERVAL_SECS;
     use encoding_rs::GBK;
     use openidea_plugin::{HttpResponse, mock::MockHost};
 
@@ -329,16 +519,17 @@ mod tests {
         all[2] = "600519";
         all[3] = "1529.50";
         all[4] = "1513.00";
+        all[6] = "33969";
         all[30] = "20261207142449";
         all[31] = "16.50";
         all[32] = "1.09";
-        all[6] = "33969";
         all[37] = "516848";
         gbk(&format!("v_sh600519=\"{}\";", all.join("~")))
     }
 
     fn mock() -> MockHost {
-        MockHost::install().with_capabilities(&["storage", "net:qt.gtimg.cn", "net:proxy.finance.qq.com"])
+        MockHost::install()
+            .with_capabilities(&["storage", "net:qt.gtimg.cn", "net:proxy.finance.qq.com"])
     }
 
     fn plugin() -> (MockHost, StockPlugin) {
@@ -370,17 +561,16 @@ mod tests {
     }
 
     #[test]
-    fn refresh_message_fetches_and_formats_required_fields() {
+    fn refresh_message_fetches_and_publishes_raw_quotes() {
         let (h, mut p) = plugin();
         h.on_fetch(|_| Ok(HttpResponse { status: 200, headers: vec![], body: body() }));
         p.state.watch.push(WatchItem { symbol: "sh600519".into(), ..Default::default() });
         message(&mut p, &h, r#"{"type":"refresh"}"#);
         let snap = last_snapshot(&h);
         assert!(snap.contains("贵州茅台"), "{snap}");
-        assert!(snap.contains("1529.50"));
-        assert!(snap.contains("+1.09%"));
-        assert!(snap.contains("3.40万手"));
-        assert!(snap.contains("2026-12-07 14:24:49"));
+        assert!(snap.contains("1529.5"));
+        assert!(snap.contains("\"change_pct\":1.09"));
+        assert!(snap.contains("\"group\":\"watch\""));
     }
 
     #[test]
@@ -396,19 +586,66 @@ mod tests {
     fn direct_code_add_persists_the_watchlist() {
         let (h, mut p) = plugin();
         h.on_fetch(|_| Ok(HttpResponse { status: 200, headers: vec![], body: body() }));
-        h.answer_next_prompt(Some(&["600519"]));
-        message(&mut p, &h, r#"{"type":"add"}"#);
+        message(&mut p, &h, r#"{"type":"add","symbol":"600519"}"#);
         assert!(p.state.watch.iter().any(|w| w.symbol == "sh600519"));
         assert!(h.storage()["watch.v1"].contains("sh600519"));
     }
 
     #[test]
-    fn prefs_clamp_the_refresh_interval() {
+    fn group_edit_and_move_messages_persist() {
         let (h, mut p) = plugin();
-        message(&mut p, &h, r#"{"type":"prefs","intervalSec":9999}"#);
-        assert_eq!(h.storage()[INTERVAL_KEY], "300");
-        message(&mut p, &h, r#"{"type":"prefs","intervalSec":1}"#);
-        assert_eq!(h.storage()[INTERVAL_KEY], "3");
+        p.state.watch = vec![
+            WatchItem { symbol: "sh600519".into(), ..Default::default() },
+            WatchItem { symbol: "sz000001".into(), ..Default::default() },
+        ];
+        message(&mut p, &h, r#"{"type":"group","symbol":"sh600519","group":"hold"}"#);
+        message(
+            &mut p,
+            &h,
+            r#"{"type":"edit","symbol":"sh600519","alias":"茅台","cost":1500.5,"shares":100}"#,
+        );
+        message(&mut p, &h, r#"{"type":"move","symbol":"sz000001","before":"sh600519"}"#);
+        let item = &p.state.watch[1];
+        assert_eq!(p.state.watch[0].symbol, "sz000001");
+        assert_eq!(item.group, Group::Hold);
+        assert_eq!(item.alias.as_deref(), Some("茅台"));
+        assert_eq!(item.cost, Some(1500.5));
+        assert_eq!(item.shares, Some(100.0));
+        assert!(h.storage()["watch.v1"].contains("1500.5"));
+    }
+
+    #[test]
+    fn prefs_patch_round_trips_through_storage() {
+        let (h, mut p) = plugin();
+        message(&mut p, &h, r#"{"type":"prefs","patch":{"layout":"table","alertPct":2.5}}"#);
+        assert_eq!(p.state.prefs.layout, "table");
+        assert_eq!(p.state.prefs.alert_pct, 2.5);
+        assert!(h.storage()[prefs::PREFS_KEY].contains("table"));
+        message(&mut p, &h, r#"{"type":"reset-prefs"}"#);
+        assert_eq!(p.state.prefs, Prefs::default());
+    }
+
+    #[test]
+    fn hide_toggle_flips_the_preference() {
+        let (h, mut p) = plugin();
+        p.run_command("toggle-hide", &h.invocation(), None).unwrap();
+        assert!(p.state.prefs.hidden);
+        p.run_command("toggle-hide", &h.invocation(), None).unwrap();
+        assert!(!p.state.prefs.hidden);
+    }
+
+    #[test]
+    fn threshold_crossing_notifies_once() {
+        let (h, mut p) = plugin();
+        h.on_fetch(|_| Ok(HttpResponse { status: 200, headers: vec![], body: body() }));
+        p.state.prefs.alert_pct = 1.0;
+        p.state.watch.push(WatchItem { symbol: "sh600519".into(), ..Default::default() });
+        message(&mut p, &h, r#"{"type":"refresh"}"#);
+        message(&mut p, &h, r#"{"type":"refresh"}"#);
+        let notes = h.notifications();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].body.contains("贵州茅台"));
+        assert!(notes[0].body.contains("+1.09%"));
     }
 
     #[test]
@@ -426,6 +663,5 @@ mod tests {
         let (h, mut p) = plugin();
         p.run_command("open", &h.invocation(), Some("hk00700")).unwrap();
         assert!(h.opened_urls().iter().any(|u| u.contains("10jqka.com.cn/HK00700/")));
-        assert_eq!(DEFAULT_INTERVAL_SECS, 10);
     }
 }

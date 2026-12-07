@@ -10,13 +10,18 @@ Watch a watchlist in an OpenIDEA tool window. Inspired by Leeks' watchlist, time
 
 ## Features
 
-- Stock search by symbol, Chinese name or pinyin initials via Tencent smartbox.
-- Core quote data: last price, change, change percentage, volume, turnover, quote time and fetch clock.
-- Markets: A-shares (`sh` / `sz` / `bj`), Hong Kong (`hk00700`) and US (`usAAPL`) listings.
-- Add/remove watchlist entries with local persistence; sortable columns; double-click or Enter opens the quote page in a browser.
-- In-panel refresh interval from 3 to 300 seconds (10 by default), plus manual refresh and command/shortcut triggers.
+- Card and table views: cards carry an intraday range bar (low · previous close · last · high) plus expandable details; the table offers column presets, column toggles, drag-to-reorder headers and click-to-sort.
+- Watchlist and holdings groups: a holding stores cost and size, so floating P&L and P&L percentage are derived; one click moves a symbol between groups and the order can be dragged and is persisted.
+- Index bar: the Shanghai Composite, Shenzhen Component and ChiNext indices are fetched in the same batch as the watchlist, and the top bar shows the session state (trading, lunch break, closed).
+- Stock search by symbol, Chinese name or pinyin initials via Tencent smartbox, with an in-panel dropdown; a plain symbol skips the search.
+- Quote fields: last price, change, change percentage, previous close, open, high, low, volume, turnover, amplitude, turnover rate, volume ratio, average price, P/E, P/B, market cap and quote time.
+- Hide mode (Alt+Shift+H): only the arrow and the change percentage remain; names and absolute prices can be masked separately, and the index bar and details collapse.
+- Price alerts: crossing an absolute change-percentage threshold sends one IDE notification and marks the card.
+- Settings panel: colour scheme (including a colour-blind safe one), list organisation, density, font size, decimals, detail level, status-bar content, refresh interval and sorting — all persisted in `host::storage`.
+- Daily candlesticks and intraday charts through the "走势" button on a card.
+- Markets: A-shares (`sh` / `sz` / `bj`), Hong Kong (`hk00700`) and US (`usAAPL`) listings; double-click opens the quote page on 10jqka.
 - Keeps the last good snapshot on network failure, denied capability or malformed data, with an explicit footer/status-bar message.
-- Direction is conveyed by both signed text (`+` / `-`) and color; Chinese market convention is used: red for up, green for down.
+- Direction is conveyed by both signed text (`+` / `-`) and color.
 
 ## Plugin specification mapping
 
@@ -25,7 +30,7 @@ Watch a watchlist in an OpenIDEA tool window. Inspired by Leeks' watchlist, time
 | Manifest | Root `plugin.toml`, `engines.openidea = "^1.3"` |
 | Component | `src/lib.rs`, `register_plugin!(StockPlugin, views)`, compiled to `dist/plugin.wasm` |
 | Activation | `activation = ["on-view:watchlist"]`; commands contributed via `[[contributes.commands]]`, dispatched in `run_command` |
-| View | `[[contributes.views]] web = "web/panel.html"`; the page talks to the component through `openidea.postMessage` |
+| View | `[[contributes.views]] header = "none"` plus `web = "web/board.html"`; the page draws its own top bar and talks to the component through `openidea.postMessage` |
 | Status bar | `[[contributes.statusBar]]` plus `host::set_status_item` |
 | Capabilities | `required = ["storage"]`, `optional = ["net:qt.gtimg.cn", "net:proxy.finance.qq.com"]` |
 | Storage | `host::storage` is the source of truth; in-memory state is a cache only and is cleared with the plugin |
@@ -59,7 +64,12 @@ The response is GBK text with one statement per symbol, e.g. `v_sh600519="1~贵�
 | 30 | quote time | `yyyyMMddHHmmss` | `yyyy/MM/DD HH:MM:SS` |
 | 31 / 32 | change / change percentage | same | same |
 | 33 / 34 | high / low | same | same |
-| 36 / 37 | volume / turnover | — / — | shares / native currency |
+| 36 / 37 | volume / turnover | — / 万元 | shares / native currency |
+| 38 / 39 / 43 | turnover rate / P/E TTM / amplitude | same | same |
+| 45 | market cap (亿) | same | same |
+| 46 / 47 / 48 / 49 / 51 | P/B / limit up / limit down / volume ratio / average price | valid | positions reused by other fields, not parsed |
+
+The three indices (`sh000001`, `sz399001`, `sz399006`) join the same batch request and are split into `Snapshot::indices` after parsing, so they never appear in the watchlist.
 
 GBK decoding uses `encoding_rs::GBK`. Missing fields, suspended symbols, `-` and malformed JSON degrade to `—` without overwriting the last successful snapshot.
 
@@ -79,16 +89,17 @@ OpenIDEA delivers `on-schedule` only while the plugin is inactive, so a visible 
 WebView setInterval (3-300s, default 10s)
     -> postMessage({type:"refresh"})
     -> Views::handle -> sync::sync (2s throttle, 4s timeout, wrapped in begin_task)
-    -> host::fetch (one batched HTTPS request)
+    -> host::fetch (one batched HTTPS request: watchlist + indices)
     -> quote::parse_tencent
     -> persist snapshot via storage
     -> host::post_view_message(snapshot JSON)
-    -> page redraws table / footer clock
+    -> page redraws cards / table / index bar / footer
 ```
 
 - The page sends `hello` on first open to trigger an initial fetch; manual refresh, commands and shortcuts pass `force=true` to bypass the 2-second throttle.
 - Failure paths (non-200 HTTP, parse error, denied capability, cancellation) leave `quotes.v1` untouched and only update the error in `meta.v1`.
-- The timer is rebuilt when the interval changes. The host may throttle a hidden WebView; a refresh is issued when the panel becomes visible again.
+- The timer is rebuilt when the interval or the "auto refresh" switch changes. The host may throttle a hidden WebView; a refresh is issued when the panel becomes visible again.
+- Preferences arrive as `{type:"prefs", patch:{...}}`, are validated by the component and written back as a whole to `prefs.v1`; the `0.1.x` key that stored only the refresh interval is migrated on first load.
 
 ## Project structure
 
@@ -98,13 +109,16 @@ openidea-stock-quotes/
 ├─ Cargo.toml                   # cdylib, SDK pinned at tag v0.1.58 (API 1.20, matches IDE v0.1.58)
 ├─ LICENSE / README.md / README.en.md
 ├─ src/
-│  ├─ lib.rs                    # Plugin + Views entry, message protocol, command dispatch, snapshots
-│  ├─ model.rs                  # symbol normalization, quote model, display precision and time format
+│  ├─ lib.rs                    # Plugin + Views entry, message protocol, command dispatch, snapshots, alerts
+│  ├─ model.rs                  # symbol normalization, quote model, groups, index list
+│  ├─ prefs.rs                  # panel preferences, validation and persistence
+│  ├─ market.rs                 # A-share session clock and market state
 │  ├─ quote.rs                  # Tencent GBK quote parser
 │  ├─ search.rs                 # smartbox completion and result filtering
-│  ├─ state.rs                  # storage persistence, status text, refresh interval
-│  └─ sync.rs                   # batched fetch, throttling, fallback, tasks and publishing
-├─ web/panel.html               # single-file WebView panel (no external assets)
+│  ├─ state.rs                  # storage persistence and status text
+│  ├─ sync.rs                   # batched fetch, throttling, fallback, tasks and publishing
+│  └─ chart.rs                  # daily candlesticks and intraday series
+├─ web/board.html               # single-file WebView panel (no external assets)
 ├─ icons/                       # plugin icons (light/dark) and view icon
 └─ preview.png                  # panel preview
 ```
@@ -126,6 +140,8 @@ In **Settings › Plugins**, the linked plugin appears under "Linked for develop
 ## Known boundaries
 
 - The quote endpoint is public and unofficial; it may be rate-limited or change fields. Parsing is defensive, but continuity is not guaranteed.
-- No conditional orders, account/holdings or trading; charts are for viewing only and are not investment advice.
+- "Holdings" are locally entered cost and size used to estimate floating P&L. No brokerage account is connected, and there are no conditional orders or trading; charts are for viewing only and are not investment advice.
+- Alerts only fire while the panel is running; the threshold state resets with the plugin instance, and a symbol notifies once per direction.
 - The 3-second lower bound is enforced by the panel; frequent refreshes may hit source rate limits, so 10 seconds or more is recommended.
-- Colors follow the Chinese market convention (red up, green down), with signed text as a redundant cue. HK prices use 3 decimals; other markets use 2.
+- Colours default to the Chinese market convention (red up, green down) and can be switched to the international scheme or a colour-blind safe one; signed text stays as a redundant cue. HK prices keep at least 3 decimals.
+- The WebView has no local storage, and the host caches the page by URL: UI changes only load after renaming the page file or restarting the IDE.
