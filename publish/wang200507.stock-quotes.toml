@@ -1,0 +1,8 @@
+# Copy to l0ng-ai/openidea-plugins: plugins/wang200507.stock-quotes.toml
+# Replace the placeholder sha256 with the real one from `shasum -a 256`.
+repository = "https://github.com/wang200507/openidea-stock-quotes"
+
+[[versions]]
+version = "0.1.0"
+package = "https://github.com/wang200507/openidea-stock-quotes/releases/download/v0.1.0/wang200507.stock-quotes-0.1.0.oiplugin"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"

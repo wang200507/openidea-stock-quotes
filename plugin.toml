@@ -1,0 +1,64 @@
+id = "wang200507.stock-quotes"
+name = "Stock Quotes 实时股票"
+version = "0.1.0"
+description = "OpenIDEA 侧边栏实时股票行情：代码/名称/拼音搜索，现价、涨跌额、涨跌幅、成交量与更新时间，面板内定时刷新，支持 A 股、港股与美股。"
+authors = ["wang200507"]
+license = "MIT"
+homepage = "https://github.com/wang200507/openidea-stock-quotes"
+change-notes = "0.1.0 — 首个版本：腾讯行情批量报价 + 联想搜索、自选股本地持久化、面板内 3–300 秒可配置刷新、A 股/港股/美股基础行情展示。"
+categories = ["tools"]
+icon = "icons/plugin.svg"
+icon-dark = "icons/plugin-dark.svg"
+engines.openidea = "^1.3"
+wasm = "dist/plugin.wasm"
+activation = ["on-view:watchlist"]
+
+[capabilities]
+required = ["storage"]
+optional = ["net:qt.gtimg.cn", "net:proxy.finance.qq.com"]
+
+[[contributes.commands]]
+id = "refresh"
+title = "Stock Quotes: 刷新行情"
+category = "Stock Quotes"
+
+[[contributes.commands]]
+id = "add"
+title = "Stock Quotes: 添加自选股"
+category = "Stock Quotes"
+
+[[contributes.commands]]
+id = "remove"
+title = "Stock Quotes: 移除自选股"
+category = "Stock Quotes"
+
+[[contributes.commands]]
+id = "open"
+title = "Stock Quotes: 打开行情页"
+category = "Stock Quotes"
+
+[[contributes.commands]]
+id = "reveal"
+title = "Stock Quotes: 显示行情面板"
+category = "Stock Quotes"
+
+[[contributes.commands]]
+id = "test-connection"
+title = "Stock Quotes: 测试行情源"
+category = "Stock Quotes"
+
+[[contributes.keymaps]]
+command = "refresh"
+key = "Ctrl+Alt+Shift+S"
+
+[[contributes.views]]
+id = "watchlist"
+title = "实时股票"
+icon = "icons/view.svg"
+location = "right"
+
+[[contributes.statusBar]]
+id = "stockquotes.index"
+text = "行情 —"
+tooltip = "点击刷新行情"
+command = "refresh"
