@@ -45,7 +45,7 @@
 | 清单 | 根目录 `plugin.toml`，`engines.openidea = "^1.3"` |
 | 组件 | `src/lib.rs`，`register_plugin!(StockPlugin, views)`，编译到 `dist/plugin.wasm` |
 | 入口 | `activation = ["on-view:watchlist"]`；命令由 `[[contributes.commands]]` 声明，`run_command` 分发 |
-| 视图 | `[[contributes.views]] header = "none"` + `web = "web/board.html"`，页面自绘顶栏，通过 `openidea.postMessage` 与组件通信 |
+| 视图 | `[[contributes.views]] header = "none"` + `web = "web/quotes.html"`，页面自绘顶栏，通过 `openidea.postMessage` 与组件通信 |
 | 状态栏 | `[[contributes.statusBar]]` + `host::set_status_item` |
 | 能力 | `required = ["storage"]`，`optional = ["net:qt.gtimg.cn", "net:proxy.finance.qq.com"]` |
 | 持久化 | `host::storage`，实例内存仅作缓存；卸载时随插件清除 |
@@ -139,7 +139,7 @@ openidea-stock-quotes/
 │  ├─ text.rs                   # 界面语言判定与组件内部文案（中文 / English）
 │  ├─ sync.rs                   # 批量拉取、节流、降级、任务与发布
 │  └─ chart.rs                  # 日 K 与分时数据
-├─ web/board.html               # 单文件 WebView 面板（无外部资源，自带中英目录）
+├─ web/quotes.html               # 单文件 WebView 面板（无外部资源，自带中英目录）
 ├─ locales/zh-CN.json           # 清单文本的中文翻译，IDE 按界面语言套用
 ├─ icons/                       # 插件图标（明/暗）与侧边栏视图图标
 └─ preview.png                  # 面板界面预览

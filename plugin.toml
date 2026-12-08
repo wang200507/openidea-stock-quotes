@@ -1,11 +1,11 @@
 id = "wang200507.stock-quotes"
 name = "Stock Quotes 实时股票"
-version = "0.2.2"
+version = "0.2.3"
 description = "Real-time quotes in the OpenIDEA side panel: card and table views, watchlist and holdings groups, index bar, day-range bars, configurable sortable columns, hidden mode and price alerts, covering A-shares, Hong Kong and US symbols."
 authors = ["wang200507"]
 license = "MIT"
 homepage = "https://github.com/wang200507/openidea-stock-quotes"
-change-notes = "0.2.2 — The refresh timer now follows the trading session: it starts after the open and stops after the close instead of polling all day. The refresh window is a three-way choice (auto by watchlist market, A-share hours, all day) with a callout explaining what is in force. The panel and this page are bilingual."
+change-notes = "0.2.3 — The interface language now takes effect on the spot: switching it no longer waits for a snapshot round trip, and the panel re-checks the setting every time it is drawn. The view file was renamed, so a page cached by an earlier version cannot hide the fix."
 categories = ["tools"]
 icon = "icons/plugin.svg"
 icon-dark = "icons/plugin-dark.svg"
@@ -71,7 +71,7 @@ title = "Real-time Quotes"
 icon = "icons/view.svg"
 location = "right"
 header = "none"
-web = "web/board.html"
+web = "web/quotes.html"
 
 [[contributes.statusBar]]
 id = "stockquotes.index"

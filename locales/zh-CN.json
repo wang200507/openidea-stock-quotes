@@ -8,6 +8,6 @@
   "Stock Quotes: Reset Preferences": "Stock Quotes: 恢复默认设置",
   "Stock Quotes: Test Feed": "Stock Quotes: 测试行情源",
   "Real-time quotes in the OpenIDEA side panel: card and table views, watchlist and holdings groups, index bar, day-range bars, configurable sortable columns, hidden mode and price alerts, covering A-shares, Hong Kong and US symbols.": "OpenIDEA 侧边栏实时股票盯盘：卡片 / 表格双视图、自选与持仓分组、大盘指数条、日内区间与振幅、列可配置排序、隐藏模式、涨跌提醒，支持 A 股、港股与美股。",
-  "0.2.2 — The refresh timer now follows the trading session: it starts after the open and stops after the close instead of polling all day. The refresh window is a three-way choice (auto by watchlist market, A-share hours, all day) with a callout explaining what is in force. The panel and this page are bilingual.": "0.2.2 — 刷新改为交易时段驱动：开盘后开始，收盘后停表，不再全天轮询。刷新时段为三档（按自选股自动 / 仅 A 股时段 / 全天），并在设置里标明当前生效的策略。面板与插件详情页支持中英双语。",
-  "Real-time Quotes": "实时股票"
+  "Real-time Quotes": "实时股票",
+  "0.2.3 — The interface language now takes effect on the spot: switching it no longer waits for a snapshot round trip, and the panel re-checks the setting every time it is drawn. The view file was renamed, so a page cached by an earlier version cannot hide the fix.": "0.2.3 — 界面语言改为即时生效：切换后立刻套用，不再等待快照回传；面板每次重绘也会按设置重新校正。视图文件同时改名，避免宿主缓存的旧页面掩盖修复。"
 }

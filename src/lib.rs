@@ -699,6 +699,16 @@ mod tests {
         assert_eq!(p.state.prefs, Prefs::default());
     }
 
+    /// The page only learns its language from the snapshot, so a `lang` patch
+    /// has to come back in the very next one.
+    #[test]
+    fn lang_patch_is_echoed_in_the_next_snapshot() {
+        let (h, mut p) = plugin();
+        message(&mut p, &h, r#"{"type":"prefs","patch":{"lang":"zh"}}"#);
+        let json: serde_json::Value = serde_json::from_str(&last_snapshot(&h)).unwrap();
+        assert_eq!(json["prefs"]["lang"], "zh");
+    }
+
     #[test]
     fn hide_toggle_flips_the_preference() {
         let (h, mut p) = plugin();

@@ -441,9 +441,8 @@
     });
   }
 
-  /** Apply the language to the static markup, then re-render everything. */
-  function applyLang() {
-    L = resolveLang();
+  /** Paint the static markup in the current language. Idempotent. */
+  function paintStaticText() {
     document.documentElement.lang = L === 'zh' ? 'zh-CN' : 'en';
     Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (node) {
       if (!node.dataset.zh) node.dataset.zh = node.textContent;
@@ -457,7 +456,18 @@
       if (!node.dataset.zhTitle) node.dataset.zhTitle = node.title;
       node.title = t(node.dataset.zhTitle);
     });
+  }
+
+  /** Apply the language to the static markup, then re-render everything. */
+  function applyLang() {
+    L = resolveLang();
+    paintStaticText();
+    // Text the page builds from state — the hide button, every card label and
+    // the footer — is not in the markup, so it has to be drawn again.
+    $('btnHide').textContent = prefs.hidden ? t('显示') : t('隐藏');
     if (!settingsEl.hidden) renderSettings();
+    renderAll();
+    if (lastMsg) renderFooter(lastMsg);
   }
 
   const COLUMN_DEFS = {
@@ -502,6 +512,8 @@
   let rows = [];
   let indices = [];
   let market = { label: '', code: '', live: false };
+  /** Last snapshot, kept so a language switch can redraw the footer. */
+  let lastMsg = null;
   /** Resolved refresh window, straight from the component. */
   let policy = { only: true, auto: true, overseas: [] };
   /** IDE UI language tag, straight from the component. */
@@ -1027,6 +1039,7 @@
     const field = el('label', 'field');
     field.appendChild(el('span', '', t(label)));
     const sel = el('select');
+    sel.dataset.pref = key;
     const now = current === undefined ? String(prefs[key]) : current;
     options.forEach(function (pair) { sel.appendChild(option(pair[0], pair[1], now)); });
     sel.addEventListener('change', function () {
@@ -1086,6 +1099,13 @@
   }
 
   function renderSettings() {
+    // `prefs.lang` may have moved while this panel stayed open, and the panel
+    // is the only place that draws the language. Converge before painting.
+    const want = resolveLang();
+    if (want !== L) {
+      L = want;
+      paintStaticText();
+    }
     settingsEl.innerHTML = '';
     const head = el('div', 'settings-head');
     head.appendChild(el('span', 'title', t('设置')));
@@ -1494,6 +1514,7 @@
     if (!msg) return;
 
     if (msg.type === 'snapshot') {
+      lastMsg = msg;
       rows = msg.rows || [];
       indices = msg.indices || [];
       market = msg.market || { label: '', code: '', live: false };
@@ -1541,6 +1562,15 @@
   $('btnRefresh').addEventListener('click', function () { send('refresh'); });
   $('btnAdd').addEventListener('click', submitAdd);
   $('btnSettings').addEventListener('click', toggleSettings);
+  // The language switch takes effect here and now. Waiting for the component
+  // to echo it back means one dropped view message leaves the panel in the
+  // wrong language with no way to tell why.
+  settingsEl.addEventListener('change', function (ev) {
+    const sel = ev.target;
+    if (!sel || sel.dataset.pref !== 'lang') return;
+    prefs.lang = sel.value;
+    applyLang();
+  });
   $('btnHide').addEventListener('click', function () {
     send('prefs', { patch: { hidden: !prefs.hidden } });
   });

@@ -45,7 +45,7 @@ The capabilities declared in `plugin.toml` and why each one is needed:
 | Manifest | Root `plugin.toml`, `engines.openidea = "^1.3"` |
 | Component | `src/lib.rs`, `register_plugin!(StockPlugin, views)`, compiled to `dist/plugin.wasm` |
 | Activation | `activation = ["on-view:watchlist"]`; commands contributed via `[[contributes.commands]]`, dispatched in `run_command` |
-| View | `[[contributes.views]] header = "none"` plus `web = "web/board.html"`; the page draws its own top bar and talks to the component through `openidea.postMessage` |
+| View | `[[contributes.views]] header = "none"` plus `web = "web/quotes.html"`; the page draws its own top bar and talks to the component through `openidea.postMessage` |
 | Status bar | `[[contributes.statusBar]]` plus `host::set_status_item` |
 | Capabilities | `required = ["storage"]`, `optional = ["net:qt.gtimg.cn", "net:proxy.finance.qq.com"]` |
 | Storage | `host::storage` is the source of truth; in-memory state is a cache only and is cleared with the plugin |
@@ -139,7 +139,7 @@ openidea-stock-quotes/
 │  ├─ text.rs                   # UI-language helpers for the text the component writes
 │  ├─ sync.rs                   # batched fetch, throttling, fallback, tasks and publishing
 │  └─ chart.rs                  # daily candlesticks and intraday series
-├─ web/board.html               # single-file WebView panel (no external assets, own catalog)
+├─ web/quotes.html               # single-file WebView panel (no external assets, own catalog)
 ├─ locales/zh-CN.json           # Chinese translations for the manifest text
 ├─ icons/                       # plugin icons (light/dark) and view icon
 └─ preview.png                  # panel preview
