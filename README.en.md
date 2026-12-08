@@ -17,7 +17,8 @@ Watch a watchlist in an OpenIDEA tool window. Inspired by Leeks' watchlist, time
 - Quote fields: last price, change, change percentage, previous close, open, high, low, volume, turnover, amplitude, turnover rate, volume ratio, average price, P/E, P/B, market cap and quote time.
 - Hide mode (Alt+Shift+H): only the arrow and the change percentage remain; names and absolute prices can be masked separately, and the index bar and details collapse.
 - Price alerts: crossing an absolute change-percentage threshold sends one IDE notification and marks the card.
-- Settings panel: colour scheme (including a colour-blind safe one), list organisation, density, font size, decimals, detail level, status-bar content, refresh interval, session-only polling and sorting — all persisted in `host::storage`.
+- Settings panel: UI language, colour scheme (including a colour-blind safe one), list organisation, density, font size, decimals, detail level, status-bar content, refresh interval, refresh window (three-way) and sorting — all persisted in `host::storage`.
+- Bilingual UI: the panel follows the IDE language (or can be pinned to Chinese / English in Settings); the marketplace title, description and change notes follow the IDE language through `locales/zh-CN.json`.
 - Daily candlesticks and intraday charts through the "走势" button on a card.
 - Markets: A-shares (`sh` / `sz` / `bj`), Hong Kong (`hk00700`) and US (`usAAPL`) listings; double-click opens the quote page on 10jqka.
 - Keeps the last good snapshot on network failure, denied capability or malformed data, with an explicit footer/status-bar message.
@@ -113,7 +114,9 @@ component computes nextRefreshMs from Beijing time
 
 - The page sends `hello` on first open to trigger an initial fetch; manual refresh, commands and shortcuts pass `force=true` to bypass the 2-second throttle.
 - Failure paths (non-200 HTTP, parse error, denied capability, cancellation) leave `quotes.v1` untouched and only update the error in `meta.v1`.
-- There is a single timer and the component owns its rhythm rather than letting the page guess: the refresh interval (3-300s) while the A-share session is live; the milliseconds until the next opening bell during lunch, before the open, after the close and at weekends; the plain interval all day when "session only" is off; `0` to stop the timer when "auto refresh" is off.
+- There is a single timer and the component owns its rhythm rather than letting the page guess: the refresh interval (3-300s) while the A-share session is live; the milliseconds until the next opening bell during lunch, before the open, after the close and at weekends; the plain interval when the window is "all day"; `0` to stop the timer when "auto refresh" is off.
+- The refresh window has three states: `auto` (default — all day when the watchlist holds HK / US symbols, session hours for A-shares only), `session` (always session hours) and `always` (all day). The component sends the resolved value plus its reason as `sessionPolicy`, and the settings panel renders a highlighted callout from it instead of guessing.
+- Panel language: snapshots carry `locale` (the IDE language) and `prefs.lang` (`auto` / `zh` / `en`). The page holds its own catalog — static text via `data-i18n`, script text looked up by its Chinese literal — while the status bar, notifications and errors the component writes go through `text::is_zh()`, which also honours `prefs.lang` so the panel and the status bar never disagree.
 - Nothing is fetched after the close; polling resumes by itself at the next opening bell. On a holiday the first payload still carries the previous trading day, so the component counts `stale_polls` in `meta.v1`, retries every 45 seconds twice, then backs off to five minutes instead of turning into a poll storm.
 - A hidden WebView stops its timer and issues one refresh when it becomes visible again; the following snapshot re-arms the timer.
 - Preferences arrive as `{type:"prefs", patch:{...}}`, are validated by the component and written back as a whole to `prefs.v1`; the `0.1.x` key that stored only the refresh interval is migrated on first load.
@@ -133,9 +136,11 @@ openidea-stock-quotes/
 │  ├─ quote.rs                  # Tencent GBK quote parser
 │  ├─ search.rs                 # smartbox completion and result filtering
 │  ├─ state.rs                  # storage persistence and status text
+│  ├─ text.rs                   # UI-language helpers for the text the component writes
 │  ├─ sync.rs                   # batched fetch, throttling, fallback, tasks and publishing
 │  └─ chart.rs                  # daily candlesticks and intraday series
-├─ web/board.html               # single-file WebView panel (no external assets)
+├─ web/board.html               # single-file WebView panel (no external assets, own catalog)
+├─ locales/zh-CN.json           # Chinese translations for the manifest text
 ├─ icons/                       # plugin icons (light/dark) and view icon
 └─ preview.png                  # panel preview
 ```

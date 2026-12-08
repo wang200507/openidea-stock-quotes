@@ -22,12 +22,20 @@ pub fn search_symbols(keyword: &str) -> Result<Vec<(String, String)>, Error> {
     };
     let response = host::fetch(&request).map_err(|e| match e {
         Error::Denied(_) => Error::Invalid(format!(
-            "股票搜索需要网络权限，请在插件权限中授权 net:{SEARCH_HOST}"
+            "{} net:{SEARCH_HOST}",
+            crate::text::pick("股票搜索需要网络权限，请授权", "Searching needs the network grant")
         )),
-        other => Error::Invalid(format!("搜索行情源不可达：{other}")),
+        other => Error::Invalid(format!(
+            "{} {other}",
+            crate::text::pick("搜索行情源不可达：", "Search source unreachable:")
+        )),
     })?;
     if response.status != 200 {
-        return Err(Error::Invalid(format!("搜索行情源返回 HTTP {}", response.status)));
+        return Err(Error::Invalid(format!(
+            "{} HTTP {}",
+            crate::text::pick("搜索行情源返回", "Search source returned"),
+            response.status
+        )));
     }
     parse_search(&response.body)
 }

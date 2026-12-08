@@ -92,10 +92,21 @@ impl State {
         let base = match &self.snapshot {
             Some(s) => {
                 let age = now_secs().saturating_sub(s.fetched_at);
-                let stale = if age > 180 { " · 陈旧" } else { "" };
-                format!("{} 只 · {} · {} 前{}", self.watch.len(), s.source, format_age(age), stale)
+                let stale = if age > 180 { crate::text::pick(" · 陈旧", " stale") } else { "" };
+                let age_text = format_age(age);
+                if crate::text::is_zh() {
+                    format!("{} 只 · {} · {age_text} 前{stale}", self.watch.len(), s.source)
+                } else {
+                    format!("{} symbols · {} · {age_text} ago{stale}", self.watch.len(), s.source)
+                }
             }
-            None => format!("{} 只 · 未拉取", self.watch.len()),
+            None => {
+                if crate::text::is_zh() {
+                    format!("{} 只 · 未拉取", self.watch.len())
+                } else {
+                    format!("{} symbols · not fetched", self.watch.len())
+                }
+            }
         };
         match &self.meta.last_error {
             Some(e) => format!("{base} · {e}"),
@@ -167,7 +178,8 @@ mod tests {
 
     #[test]
     fn status_reports_stale_and_error() {
-        let _h = MockHost::install().with_capabilities(&["storage"]);
+        let h = MockHost::install().with_capabilities(&["storage"]);
+        h.set_locale("zh-CN");
         let mut s = State::load();
         s.snapshot =
             Some(Snapshot { fetched_at: now_secs() - 500, source: "腾讯行情".into(), ..Default::default() });

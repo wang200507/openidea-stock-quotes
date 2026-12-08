@@ -14,6 +14,7 @@ mod quote;
 mod search;
 mod state;
 mod sync;
+mod text;
 
 use model::{Group, INDICES, Quote, WatchItem};
 use openidea_plugin::{
@@ -55,6 +56,22 @@ pub(crate) fn quote_day(state: &State) -> Option<&str> {
         .find(|day| day.len() == 10)
 }
 
+/// HK and US quotes trade outside the A-share session, so a watchlist that
+/// holds any of them keeps polling all day unless the user pins the hours.
+fn is_overseas(symbol: &str) -> bool {
+    let lower = symbol.to_ascii_lowercase();
+    lower.starts_with("hk") || lower.starts_with("us")
+}
+
+fn overseas(watch: &[WatchItem]) -> Vec<String> {
+    watch.iter().filter(|w| is_overseas(&w.symbol)).map(|w| w.symbol.clone()).collect()
+}
+
+/// Resolved session policy: the user's pin, otherwise "A-shares only".
+fn session_only(state: &State) -> bool {
+    state.prefs.session_only.unwrap_or_else(|| overseas(&state.watch).is_empty())
+}
+
 /// One message shape for the page. The page only renders; it never fetches.
 fn snapshot_json(state: &State) -> String {
     let rows: Vec<serde_json::Value> = state
@@ -91,6 +108,7 @@ fn snapshot_json(state: &State) -> String {
     let market = market::status(now, quote_day(state));
     let next_ms = next_poll_ms(state, now, market.live);
     let watch_count = state.watch.iter().filter(|w| w.group == Group::Watch).count();
+    let overseas = overseas(&state.watch);
 
     serde_json::json!({
         "type": "snapshot",
@@ -98,7 +116,14 @@ fn snapshot_json(state: &State) -> String {
         "indices": indices,
         "counts": { "watch": watch_count, "hold": state.watch.len() - watch_count },
         "prefs": state.prefs,
-        "market": { "label": market.label, "live": market.live },
+        "market": { "label": market.label, "code": market.code, "live": market.live },
+        // What the poll timer is really doing, and why.
+        "sessionPolicy": {
+            "only": session_only(state),
+            "auto": state.prefs.session_only.is_none(),
+            "overseas": overseas,
+        },
+        "locale": host::locale(),
         "nextRefreshMs": next_ms,
         "source": state.snapshot.as_ref().map(|s| s.source.as_str()).unwrap_or(""),
         "fetchedAt": state.snapshot.as_ref().map(|s| s.fetched_at).unwrap_or(0),
@@ -118,7 +143,7 @@ fn next_poll_ms(state: &State, now: i64, live: bool) -> i64 {
         return 0;
     }
     let interval = i64::from(state.prefs.interval_sec.max(3)) * 1_000;
-    if !state.prefs.session_only {
+    if !session_only(state) {
         return interval;
     }
     if live {
@@ -142,7 +167,7 @@ fn next_poll_ms(state: &State, now: i64, live: bool) -> i64 {
 
 fn status_text(state: &State) -> String {
     if state.prefs.hidden {
-        return "盯盘 · 已隐藏".into();
+        return text::pick("盯盘 · 已隐藏", "Watchlist · hidden").into();
     }
     match state.prefs.status_bar.as_str() {
         "watch" => {
@@ -154,21 +179,24 @@ fn status_text(state: &State) -> String {
                     _ => {}
                 }
             }
-            format!("{} 只 · 涨 {} 跌 {}", state.watch.len(), up, down)
+            let total = state.watch.len();
+            if text::is_zh() {
+                format!("{total} 只 · 涨 {up} 跌 {down}")
+            } else {
+                format!("{total} symbols · {up} up / {down} down")
+            }
         }
         _ => state
             .snapshot
             .as_ref()
             .and_then(|s| s.indices.iter().find(|q| q.symbol == "sh000001"))
             .map(|q| {
-                format!(
-                    "上证 {} {}{:.2}%",
-                    q.price.map(|p| format!("{p:.2}")).unwrap_or_else(|| "—".into()),
-                    if q.change_pct.unwrap_or(0.0) >= 0.0 { "+" } else { "" },
-                    q.change_pct.unwrap_or(0.0)
-                )
+                let price = q.price.map(|p| format!("{p:.2}")).unwrap_or_else(|| "—".into());
+                let sign = if q.change_pct.unwrap_or(0.0) >= 0.0 { "+" } else { "" };
+                let pct = q.change_pct.unwrap_or(0.0);
+                format!("{} {price} {sign}{pct:.2}%", text::pick("上证", "SSE"))
             })
-            .unwrap_or_else(|| "行情 —".into()),
+            .unwrap_or_else(|| text::pick("行情 —", "Quotes —").into()),
     }
 }
 
@@ -206,7 +234,7 @@ fn post_search(keyword: &str, found: &[(String, String)], error: &str) {
 
 fn add_symbol(state: &mut State, symbol: &str) -> Result<(), Error> {
     if state.watch.len() >= model::MAX_WATCH {
-        return Err(Error::Invalid(format!("自选股最多 {} 只", model::MAX_WATCH)));
+        return Err(Error::Invalid(format!("{} {}", text::pick("自选股最多", "Watchlist holds at most"), model::MAX_WATCH)));
     }
     if !state.watch.iter().any(|w| w.symbol == symbol) {
         state.watch.push(WatchItem { symbol: symbol.to_string(), ..Default::default() });
@@ -241,14 +269,14 @@ impl StockPlugin {
         }
         if let Ok(symbol) = model::normalize(keyword) {
             add_symbol(&mut self.state, &symbol)?;
-            return Ok(Some(format!("已添加 {symbol}")));
+            return Ok(Some(format!("{} {symbol}", text::pick("已添加", "Added"))));
         }
         let found = search::search_symbols(keyword)?;
         match found.len() {
-            0 => Err(Error::Invalid(format!("未找到匹配 “{keyword}” 的股票"))),
+            0 => Err(Error::Invalid(format!("{} \u{201c}{keyword}\u{201d}", text::pick("未找到匹配的股票", "No match for")))),
             1 => {
                 add_symbol(&mut self.state, &found[0].0)?;
-                Ok(Some(format!("已添加 {}", found[0].0)))
+                Ok(Some(format!("{} {}", text::pick("已添加", "Added"), found[0].0)))
             }
             _ if from_view => {
                 post_search(keyword, &found, "");
@@ -259,10 +287,10 @@ impl StockPlugin {
                     .iter()
                     .map(|(s, n)| PickItem::new(s.as_str(), n.as_str()))
                     .collect();
-                match host::pick("选择股票", &items)? {
+                match host::pick(text::pick("选择股票", "Choose a stock"), &items)? {
                     Some(s) => {
                         add_symbol(&mut self.state, &s)?;
-                        Ok(Some(format!("已添加 {s}")))
+                        Ok(Some(format!("{} {s}", text::pick("已添加", "Added"))))
                     }
                     None => Ok(None),
                 }
@@ -311,6 +339,7 @@ impl StockPlugin {
 
     fn set_prefs(&mut self, patch: &serde_json::Value) {
         if self.state.prefs.apply(patch) {
+            text::set_override(&self.state.prefs.lang);
             let _ = self.state.save_prefs();
         }
     }
@@ -344,7 +373,7 @@ impl StockPlugin {
                 let name = item.alias.clone().unwrap_or_else(|| quote.name.clone());
                 host::notify(
                     NotificationLevel::Warning,
-                    "涨跌提醒",
+                    text::pick("涨跌提醒", "Price alert"),
                     &format!("{name} {}{pct:.2}%", if dir > 0 { "+" } else { "" }),
                 );
             }
@@ -365,6 +394,7 @@ impl StockPlugin {
 impl Plugin for StockPlugin {
     fn activate(&mut self, _ctx: &Context) -> Result<(), Error> {
         self.state = State::load();
+        text::set_override(&self.state.prefs.lang);
         publish(&self.state);
         Ok(())
     }
@@ -388,13 +418,13 @@ impl Plugin for StockPlugin {
                 let hidden = !self.state.prefs.hidden;
                 self.set_prefs(&serde_json::json!({ "hidden": hidden }));
                 publish(&self.state);
-                Ok(Some(if hidden { "已隐藏行情" } else { "已显示行情" }.into()))
+                Ok(Some(if hidden { text::pick("已隐藏行情", "Prices hidden") } else { text::pick("已显示行情", "Prices shown") }.into()))
             }
             "reset-prefs" => {
                 self.state.prefs = Prefs::default();
                 let _ = self.state.save_prefs();
                 publish(&self.state);
-                Ok(Some("已恢复默认设置".into()))
+                Ok(Some(text::pick("已恢复默认设置", "Defaults restored").into()))
             }
             "test-connection" => {
                 let before = self.state.meta.failures;
@@ -404,13 +434,13 @@ impl Plugin for StockPlugin {
                         self.state.meta.last_error.clone().unwrap_or_else(|| "行情源不可达".into()),
                     ))
                 } else {
-                    Ok(Some("腾讯行情连接正常".into()))
+                    Ok(Some(text::pick("腾讯行情连接正常", "Tencent feed reachable").into()))
                 }
             }
             "add" => {
                 let typed = match arg {
                     Some(a) if !a.trim().is_empty() => Some(a.trim().to_string()),
-                    _ => host::input("股票代码 / 名称 / 拼音首字母", None)?,
+                    _ => host::input(text::pick("股票代码 / 名称 / 拼音首字母", "Code, name or pinyin initials"), None)?,
                 };
                 let Some(typed) = typed else { return Ok(None) };
                 let added = self.add_typed(&typed, false)?;
@@ -418,21 +448,24 @@ impl Plugin for StockPlugin {
                 Ok(added)
             }
             "remove" => {
-                let Some(symbol) = pick_symbol(&self.state, arg, "移除自选股")? else {
+                let Some(symbol) = pick_symbol(&self.state, arg, text::pick("移除自选股", "Remove from watchlist"))? else {
                     return Ok(None);
                 };
-                if !host::confirm("移除自选股", &format!("确定移除 {symbol}？"))? {
+                if !host::confirm(
+                        text::pick("移除自选股", "Remove from watchlist"),
+                        &format!("{} {symbol}", text::pick("确定移除", "Remove")),
+                    )? {
                     return Ok(None);
                 }
                 self.state.watch.retain(|w| w.symbol != symbol);
                 let _ = self.state.save_watch();
                 publish(&self.state);
-                Ok(Some(format!("已移除 {symbol}")))
+                Ok(Some(format!("{} {symbol}", text::pick("已移除", "Removed"))))
             }
-            "open" => match pick_symbol(&self.state, arg, "打开行情页")? {
+            "open" => match pick_symbol(&self.state, arg, text::pick("打开行情页", "Open quote page"))? {
                 Some(symbol) => {
                     host::open_url(&model::quote_url(&symbol))?;
-                    Ok(Some(format!("已打开 {symbol}")))
+                    Ok(Some(format!("{} {symbol}", text::pick("已打开", "Opened"))))
                 }
                 None => Ok(None),
             },
@@ -692,11 +725,58 @@ mod tests {
     #[test]
     fn denied_quote_permission_keeps_the_panel_usable() {
         let h = MockHost::install().with_capabilities(&["storage"]);
+        h.set_locale("zh-CN");
         let mut p = StockPlugin::default();
         p.activate(&h.context("wang200507.stock-quotes")).unwrap();
         p.state.watch.push(WatchItem { symbol: "sh600519".into(), ..Default::default() });
         p.run_command("refresh", &h.invocation(), None).unwrap();
         assert!(last_snapshot(&h).contains("权限"));
+    }
+
+    #[test]
+    fn session_policy_follows_the_watchlist_until_the_user_pins_it() {
+        let _h = mock();
+        let mut p = StockPlugin::default();
+        p.state.watch = vec![WatchItem { symbol: "sh600519".into(), ..Default::default() }];
+        assert!(session_only(&p.state), "A-shares only: session hours");
+        assert!(next_poll_ms(&p.state, market::tests::at(2026, 12, 8, 16, 0), false) > 3_600_000);
+
+        // One overseas symbol is enough to keep polling after the A-share close.
+        p.state.watch.push(WatchItem { symbol: "hk00700".into(), ..Default::default() });
+        assert!(!session_only(&p.state));
+        assert_eq!(next_poll_ms(&p.state, market::tests::at(2026, 12, 8, 16, 0), false), 10_000);
+        assert_eq!(overseas(&p.state.watch), vec!["hk00700".to_string()]);
+
+        // A pin beats the watchlist, in both directions.
+        p.state.prefs.session_only = Some(true);
+        assert!(session_only(&p.state));
+        p.state.watch = vec![WatchItem { symbol: "sh600519".into(), ..Default::default() }];
+        p.state.prefs.session_only = Some(false);
+        assert!(!session_only(&p.state));
+        assert_eq!(next_poll_ms(&p.state, market::tests::at(2026, 12, 8, 16, 0), false), 10_000);
+    }
+
+    #[test]
+    fn snapshot_exposes_the_session_policy_and_locale() {
+        let (h, mut p) = plugin();
+        p.state.watch.push(WatchItem { symbol: "hk00700".into(), ..Default::default() });
+        publish(&p.state);
+        let snap = last_snapshot(&h);
+        assert!(snap.contains("\"only\":false"), "{snap}");
+        assert!(snap.contains("\"auto\":true"), "{snap}");
+        assert!(snap.contains("\"overseas\":[\"hk00700\"]"), "{snap}");
+        assert!(snap.contains("\"locale\":\"en\""), "{snap}");
+        assert!(snap.contains("\"code\":\""), "{snap}");
+    }
+
+    #[test]
+    fn english_locale_keeps_the_status_bar_english() {
+        let (h, _p) = plugin();
+        h.set_locale("en");
+        let status = h.status_items();
+        let item = status.get(STATUS_ID).expect("status item");
+        assert!(!item.text.is_empty());
+        assert!(!item.text.contains('上'), "{}", item.text);
     }
 
     #[test]
@@ -714,12 +794,12 @@ mod tests {
         let lunch = market::tests::at(2026, 12, 8, 12, 0);
         let close = market::tests::at(2026, 12, 8, 16, 0);
 
-        // Session-only off: the plain interval, whatever the clock says.
-        p.state.prefs.session_only = false;
+        // Pinned to all-day: the plain interval, whatever the clock says.
+        p.state.prefs.session_only = Some(false);
         assert_eq!(next_poll_ms(&p.state, close, false), 10_000);
 
-        // Session-only on, market live: the plain interval.
-        p.state.prefs.session_only = true;
+        // Pinned to the session, market live: the plain interval.
+        p.state.prefs.session_only = Some(true);
         assert_eq!(next_poll_ms(&p.state, open, true), 10_000);
 
         // Lunch break: nap until 13:00 instead of polling.

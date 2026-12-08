@@ -172,6 +172,15 @@
   .check input { width: auto; }
   .cols { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; }
   .note { grid-column: 1 / -1; color: var(--muted); font-size: .9em; }
+  .callout {
+    grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+    padding: 7px 10px; border-radius: 6px; background: var(--bg2); color: var(--fg);
+    border: 1px solid var(--accent); border-left-width: 4px;
+  }
+  .callout .badge {
+    flex: none; font-weight: 600; font-size: .85em; padding: 1px 7px; border-radius: 999px;
+    background: var(--accent); color: var(--on-accent);
+  }
   .settings-head { display: flex; align-items: center; gap: 8px; }
   .settings-head .title { font-weight: 600; color: var(--fg2); }
 
@@ -207,31 +216,31 @@
 
 <header class="top">
   <span class="dot" id="mktDot"></span>
-  <span class="title">实时股票</span>
+  <span class="title" data-i18n>实时股票</span>
   <span class="chip" id="mkt"></span>
   <span class="grow"></span>
-  <button class="ghost" id="btnHide" title="隐藏模式（Alt+Shift+H）">隐藏</button>
-  <button class="ghost" id="btnSettings">设置</button>
-  <button class="ghost" id="btnRefresh">刷新</button>
+  <button class="ghost" id="btnHide" data-i18n-title title="隐藏模式（Alt+Shift+H）">隐藏</button>
+  <button class="ghost" id="btnSettings" data-i18n>设置</button>
+  <button class="ghost" id="btnRefresh" data-i18n>刷新</button>
 </header>
 
 <main>
   <div class="add" id="addRow">
     <div class="box">
-      <input id="addInput" placeholder="添加代码，如 600519 / sh600519" autocomplete="off" spellcheck="false" />
+      <input id="addInput" data-i18n-ph placeholder="添加代码，如 600519 / sh600519" autocomplete="off" spellcheck="false" />
       <div class="suggest" id="suggest" hidden></div>
     </div>
-    <button class="primary" id="btnAdd">添加</button>
+    <button class="primary" id="btnAdd" data-i18n>添加</button>
   </div>
 
   <div class="tabs" id="tabsRow">
-    <button class="tab" data-group="watch">自选 <b id="cntWatch">0</b></button>
-    <button class="tab" data-group="hold">持仓 <b id="cntHold">0</b></button>
-    <button class="tab" data-group="all">全部 <b id="cntAll">0</b></button>
+    <button class="tab" data-group="watch"><span data-i18n>自选</span> <b id="cntWatch">0</b></button>
+    <button class="tab" data-group="hold"><span data-i18n>持仓</span> <b id="cntHold">0</b></button>
+    <button class="tab" data-group="all"><span data-i18n>全部</span> <b id="cntAll">0</b></button>
     <span class="grow"></span>
     <div class="seg" id="layoutSeg">
-      <button data-layout="card">卡片</button>
-      <button data-layout="table">表格</button>
+      <button data-layout="card" data-i18n>卡片</button>
+      <button data-layout="table" data-i18n>表格</button>
     </div>
   </div>
 
@@ -250,15 +259,15 @@
 
 <div class="modal" id="editModal" hidden>
   <div class="box">
-    <div class="head"><span class="title" id="editTitle">编辑持仓</span></div>
+    <div class="head"><span class="title" id="editTitle" data-i18n>编辑持仓</span></div>
     <div class="form">
-      <label for="editAlias">显示名称</label><input id="editAlias" placeholder="留空则用行情名称" />
-      <label for="editCost">成本价</label><input id="editCost" type="number" step="0.001" min="0" placeholder="仅持仓用" />
-      <label for="editShares">持仓数量</label><input id="editShares" type="number" step="1" min="0" placeholder="仅持仓用" />
+      <label for="editAlias" data-i18n>显示名称</label><input id="editAlias" data-i18n-ph placeholder="留空则用行情名称" />
+      <label for="editCost" data-i18n>成本价</label><input id="editCost" type="number" step="0.001" min="0" data-i18n-ph placeholder="仅持仓用" />
+      <label for="editShares" data-i18n>持仓数量</label><input id="editShares" type="number" step="1" min="0" data-i18n-ph placeholder="仅持仓用" />
     </div>
     <div class="foot">
-      <button id="editCancel">取消</button>
-      <button class="primary" id="editSave">保存</button>
+      <button id="editCancel" data-i18n>取消</button>
+      <button class="primary" id="editSave" data-i18n>保存</button>
     </div>
   </div>
 </div>
@@ -268,11 +277,11 @@
     <div class="head">
       <span class="title" id="chartTitle"></span>
       <div class="seg" id="chartSeg">
-        <button data-kind="kline">日K</button>
-        <button data-kind="minute">分时</button>
+        <button data-kind="kline" data-i18n>日K</button>
+        <button data-kind="minute" data-i18n>分时</button>
       </div>
       <span class="grow"></span>
-      <button id="chartClose">关闭</button>
+      <button id="chartClose" data-i18n>关闭</button>
     </div>
     <canvas id="chartCanvas"></canvas>
     <div class="muted" id="chartHint"></div>
@@ -291,8 +300,165 @@
     tablePreset: 'std', tableHeader: true,
     columns: ['code', 'name', 'price', 'pct', 'change', 'prevClose', 'volume'],
     hidden: false, hideNames: true, hidePrices: true, statusBar: 'index',
-    intervalSec: 10, autoRefresh: true, sessionOnly: true, alertPct: 0, sortBy: 'manual', sortDesc: false
+    intervalSec: 10, autoRefresh: true, sessionOnly: null, lang: 'auto',
+    alertPct: 0, sortBy: 'manual', sortDesc: false
   };
+
+  /**
+   * The page carries its own catalog: the IDE does not translate a WebView
+   * body. Chinese literals are the keys, so the markup stays readable and a
+   * missing translation simply falls back to Chinese instead of a bare key.
+   */
+  const EN = {
+    /* chrome */
+    '实时股票': 'Real-time Quotes',
+    '隐藏': 'Hide', '显示': 'Show',
+    '隐藏模式（Alt+Shift+H）': 'Hidden mode (Alt+Shift+H)',
+    '设置': 'Settings', '刷新': 'Refresh',
+    '添加代码，如 600519 / sh600519': 'Add a code, e.g. 600519 / sh600519',
+    '添加': 'Add', '自选': 'Watch', '持仓': 'Holdings', '全部': 'All',
+    '卡片': 'Cards', '表格': 'Table',
+    /* edit modal */
+    '编辑持仓': 'Edit holding', '显示名称': 'Display name',
+    '留空则用行情名称': 'Empty uses the quote name',
+    '成本价': 'Cost basis', '仅持仓用': 'Holdings only',
+    '持仓数量': 'Shares',
+    '取消': 'Cancel', '保存': 'Save',
+    '日K': 'Daily', '分时': 'Intraday', '关闭': 'Close',
+    /* columns and detail rows */
+    '代码': 'Code', '名称': 'Name', '现价': 'Price', '涨跌幅': 'Chg%', '涨跌额': 'Chg',
+    '昨收': 'Prev', '今开': 'Open', '最高': 'High', '最低': 'Low',
+    '成交量': 'Volume', '成交额': 'Turnover', '换手率': 'Turn%',
+    '成本': 'Cost', '浮动盈亏': 'P/L', '盈亏比例': 'P/L%', '行情时间': 'Time',
+    '振幅': 'Amp', '量比': 'Vol ratio', '均价': 'Avg',
+    '市盈率TTM': 'P/E TTM', '市净率': 'P/B', '总市值': 'Mkt cap',
+    /* card ops and range */
+    '移到持仓': 'Move to holdings', '移回自选': 'Move to watch',
+    '走势': 'Chart', '日 K / 分时': 'Daily / intraday',
+    '编辑': 'Edit', '删除': 'Delete', '确认?': 'Sure?', '操作': 'Ops',
+    '日内区间': 'Day range', '点击排序，拖动调整列顺序': 'Click to sort, drag to reorder',
+    /* empty and suggest */
+    '该分组暂无股票，可在卡片上点「持仓 / 自选」移动。':
+      'Nothing in this group — use the Hold/Watch button on a card to move one.',
+    '暂无自选股。在上方输入代码、名称或拼音首字母后点「添加」。':
+      'No symbols yet. Type a code, name or pinyin initials above, then press Add.',
+    '没有匹配的股票': 'No matching symbols', '至少保留一列': 'Keep at least one column',
+    /* chart */
+    '加载中…': 'Loading…', '图表获取失败：': 'Chart failed: ',
+    '个点 · 数据来源：腾讯': 'points · source: Tencent',
+    /* footer */
+    '（公开接口）· ': ' (public feed) · ',
+    '每 {n} 秒': 'every {n}s', '休市暂停': 'paused, market closed',
+    '· {time} 恢复': '· resumes {time}', '手动刷新': 'manual only',
+    /* market codes */
+    '交易中': 'Trading', '午间休市': 'Lunch break', '未开盘': 'Pre-open',
+    '已休市': 'Closed', '周末休市': 'Weekend', '休市': 'Holiday',
+    /* settings: shell */
+    '恢复默认': 'Reset', '完成': 'Done',
+    '布局与外观': 'Layout & appearance', '表格列': 'Table columns',
+    '仅表格视图生效': 'Table view only', '隐私 / 隐藏': 'Privacy / hidden mode',
+    '数据与提醒': 'Data & alerts', '已开启': 'On', '已关闭': 'Off',
+    /* settings: layout */
+    '界面语言': 'Language', '跟随 IDE': 'Follow IDE', '中文': '中文', 'English': 'English',
+    '涨跌配色': 'Direction colours',
+    '红涨绿跌（A 股）': 'Red up / green down (A-shares)',
+    '绿涨红跌（海外）': 'Green up / red down (overseas)',
+    '色盲友好（蓝 / 橙）': 'Colour-blind safe (blue / orange)',
+    '列表形式': 'List style',
+    '卡片（振幅条 + 展开明细）': 'Cards (range bar + detail)',
+    '表格（紧凑列）': 'Table (compact columns)',
+    '列表组织': 'Organisation',
+    '自选 / 持仓 Tab 切换': 'Watch / Holdings tabs', '合并为一个列表': 'One merged list',
+    '仅自选': 'Watch only',
+    '列表密度': 'Density', '紧凑': 'Compact', '标准': 'Normal', '宽松': 'Loose',
+    '字号': 'Font size', '小': 'Small', '中': 'Medium', '大': 'Large',
+    '价格小数位': 'Price decimals',
+    '卡片展开明细级别': 'Card detail level', '精简': 'Minimal', '详细': 'Full',
+    '显示大盘指数条': 'Show the index bar', '卡片显示日内区间条': 'Show the day-range bar',
+    /* settings: columns */
+    '列预设': 'Column preset', '标准：昨收 + 成交量': 'Standard: prev close + volume',
+    '精简：只留涨跌': 'Lite: price and change', '全部列': 'All columns', '自定义': 'Custom',
+    '表格显示列标题': 'Show column headers',
+    '表头可点击排序，拖动可调整列顺序；顺序会被记住。':
+      'Click a header to sort, drag one to reorder; the order sticks.',
+    /* settings: privacy */
+    '隐藏模式（Alt+Shift+H）': 'Hidden mode (Alt+Shift+H)',
+    '隐藏时隐藏股票名称': 'Mask names while hidden',
+    '隐藏时遮住绝对价格': 'Mask absolute prices while hidden',
+    'IDE 状态栏': 'IDE status bar', '显示上证指数': 'Show the SSE index',
+    '显示自选涨跌家数': 'Show the up / down count', '隐藏状态栏项': 'Hide the item',
+    '隐藏模式下只保留上下箭头与涨跌幅，指数条与明细一并收起。':
+      'Hidden mode keeps only the arrows and the percentages; the index bar and the detail rows collapse.',
+    /* settings: data */
+    '刷新间隔（秒，3–300）': 'Refresh interval (s, 3–300)',
+    '自动刷新': 'Auto refresh', '刷新时段': 'Refresh window',
+    '自动（自选股含港股 / 美股则全天）':
+      'Auto (all day if HK / US held)',
+    '仅 A 股交易时段（09:30–11:30、13:00–15:00）':
+      'A-share hours only (09:30–11:30, 13:00–15:00)',
+    '全天按间隔轮询': 'All day, at the interval',
+    '涨跌提醒阈值（%，0 关闭）': 'Alert threshold (%, 0 = off)',
+    '排序': 'Sort', '自选顺序（可拖动排序）': 'Watchlist order (drag to sort)',
+    '降序排列': 'Descending',
+    '涨跌提醒：达到阈值时推送一次 IDE 通知，并在卡片左侧标出；阈值变化后重新计数。':
+      'Alerts: crossing the threshold pushes one IDE notification and marks the card; the count restarts when the threshold changes.',
+    /* settings: session notes */
+    '交易时段（北京时间）：09:30–11:30、13:00–15:00。开启时段刷新后，开盘按间隔轮询，午休、收盘、周末自动停表，不再请求行情接口；到下一个开盘时间自动恢复，不必手动点刷新。':
+      'A-share session (Beijing time): 09:30–11:30 and 13:00–15:00. With session-only polling the panel polls after the open, stops at lunch, after the close and at weekends without touching the feed, then resumes by itself at the next opening bell — no manual refresh needed.',
+    '节假日开盘后拿到的仍是上一交易日的数据，插件会先每 45 秒重试两次，再退避为 5 分钟一次，直到行情真正更新。选择全天则按间隔一直轮询，适合盯港股 / 美股时段；顶栏「刷新」和 Ctrl+Alt+Shift+S 不受限制，随时可手动拉取。':
+      'On a holiday the first payload still carries the previous trading day: the plugin retries every 45 seconds twice, then backs off to five minutes until real quotes arrive. Choosing all day polls straight through, which suits HK / US hours; the Refresh button and Ctrl+Alt+Shift+S are never restricted.',
+    /* session callouts */
+    '自动：自选股含 {list}，已切换为全天轮询':
+      'Auto: the watchlist holds {list}, so polling runs all day',
+    '自动：自选股均为 A 股，仅交易时段刷新':
+      'Auto: A-shares only, so polling runs during session hours',
+    '手动：仅 A 股交易时段刷新': 'Pinned: A-share session hours only',
+    '手动：全天按间隔轮询': 'Pinned: polling all day',
+    /* notification wording the component sends */
+    '已添加': 'Added', '已移除': 'Removed', '已打开': 'Opened',
+    '手': 'lots', '股': 'shares', '腾讯行情': 'Tencent Finance',
+    '卡片 · 独立布局': 'Cards · standalone', '表格 · 紧凑': 'Table · compact',
+    '2 位': '2 dp', '3 位': '3 dp', '4 位': '4 dp'
+  };
+
+  /** Resolved UI language; set by applyLang(). */
+  let L = 'zh';
+
+  function resolveLang() {
+    if (prefs.lang === 'zh' || prefs.lang === 'en') return prefs.lang;
+    return /^zh/i.test(locale || '') ? 'zh' : 'en';
+  }
+
+  function t(zh) {
+    if (L === 'zh') return zh;
+    return EN[zh] !== undefined ? EN[zh] : zh;
+  }
+
+  /** Translate then fill `{name}` placeholders. */
+  function tf(zh, vars) {
+    return t(zh).replace(/\{(\w+)\}/g, function (_, key) {
+      return vars[key] === undefined ? '{' + key + '}' : vars[key];
+    });
+  }
+
+  /** Apply the language to the static markup, then re-render everything. */
+  function applyLang() {
+    L = resolveLang();
+    document.documentElement.lang = L === 'zh' ? 'zh-CN' : 'en';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (node) {
+      if (!node.dataset.zh) node.dataset.zh = node.textContent;
+      node.textContent = t(node.dataset.zh);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-ph]'), function (node) {
+      if (!node.dataset.zhPh) node.dataset.zhPh = node.placeholder;
+      node.placeholder = t(node.dataset.zhPh);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-title]'), function (node) {
+      if (!node.dataset.zhTitle) node.dataset.zhTitle = node.title;
+      node.title = t(node.dataset.zhTitle);
+    });
+    if (!settingsEl.hidden) renderSettings();
+  }
 
   const COLUMN_DEFS = {
     code:     { label: '代码',     get: (r) => bareCode(r.symbol), cls: 'code' },
@@ -335,7 +501,13 @@
   let prefs = Object.assign({}, DEFAULT_PREFS);
   let rows = [];
   let indices = [];
-  let market = { label: '', live: false };
+  let market = { label: '', code: '', live: false };
+  /** Resolved refresh window, straight from the component. */
+  let policy = { only: true, auto: true, overseas: [] };
+  /** IDE UI language tag, straight from the component. */
+  let locale = 'en';
+  /** The catalog has been applied at least once (first snapshot). */
+  let langApplied = false;
   let activeGroup = 'watch';
   let timer = null;
   let watchdog = null;
@@ -402,8 +574,14 @@
   function big(v, unit) {
     if (v === null || v === undefined || isNaN(v)) return '—';
     const abs = Math.abs(v);
-    if (abs >= 1e8) return (v / 1e8).toFixed(2) + '亿' + unit;
-    if (abs >= 1e4) return (v / 1e4).toFixed(2) + '万' + unit;
+    if (L === 'zh') {
+      if (abs >= 1e8) return (v / 1e8).toFixed(2) + '亿' + unit;
+      if (abs >= 1e4) return (v / 1e4).toFixed(2) + '万' + unit;
+      return v.toFixed(0) + unit;
+    }
+    if (abs >= 1e9) return (v / 1e9).toFixed(2) + 'B' + unit;
+    if (abs >= 1e6) return (v / 1e6).toFixed(2) + 'M' + unit;
+    if (abs >= 1e3) return (v / 1e3).toFixed(2) + 'K' + unit;
     return v.toFixed(0) + unit;
   }
 
@@ -412,7 +590,8 @@
   function volumeText(row) {
     if (masked(row)) return '••••';
     const v = row.quote && row.quote.volume;
-    return big(value(v), isAShare(row.symbol) ? '手' : '股');
+    const unit = isAShare(row.symbol) ? t('手') : t('股');
+    return big(value(v), L === 'zh' ? unit : ' ' + unit);
   }
 
   function amountText(row) {
@@ -475,7 +654,7 @@
     document.body.dataset.density = prefs.density;
     document.body.dataset.font = prefs.fontSize;
     $('btnHide').classList.toggle('on', !!prefs.hidden);
-    $('btnHide').textContent = prefs.hidden ? '显示' : '隐藏';
+    $('btnHide').textContent = prefs.hidden ? t('显示') : t('隐藏');
     Array.prototype.forEach.call($('layoutSeg').children, function (b) {
       b.classList.toggle('on', b.dataset.layout === prefs.layout);
     });
@@ -509,7 +688,7 @@
       if (av === null) return 1;
       if (bv === null) return -1;
       if (typeof av === 'string' || typeof bv === 'string') {
-        return String(av).localeCompare(String(bv), 'zh-CN') * dir;
+        return String(av).localeCompare(String(bv), L === 'zh' ? 'zh-CN' : 'en') * dir;
       }
       return (av - bv) * dir;
     });
@@ -547,12 +726,20 @@
       cell.innerHTML =
         '<div class="name"></div><div class="val ' + tone + '"></div>' +
         '<div class="chg ' + tone + '"></div>';
-      cell.querySelector('.name').textContent = q.name || q.symbol;
+      cell.querySelector('.name').textContent = indexName(q);
       cell.querySelector('.val').textContent =
         q.price === null || q.price === undefined ? '—' : Number(q.price).toFixed(2);
       cell.querySelector('.chg').textContent = signed(q.change_pct) + '% ' + arrow;
       bar.appendChild(cell);
     });
+  }
+
+  /** The index bar comes from the feed with Chinese names; map the three we know. */
+  const INDEX_EN = { sh000001: 'SSE Composite', sz399001: 'SZSE Component', sz399006: 'ChiNext' };
+
+  function indexName(q) {
+    if (L === 'zh') return q.name || q.symbol;
+    return INDEX_EN[q.symbol] || q.name || q.symbol;
   }
 
   function el(tag, cls, text) {
@@ -564,17 +751,17 @@
 
   function opsButtons(row) {
     const box = el('div', 'ops');
-    const group = el('button', '', row.group === 'watch' ? '持仓' : '自选');
-    group.title = row.group === 'watch' ? '移到持仓' : '移回自选';
+    const group = el('button', '', row.group === 'watch' ? t('持仓') : t('自选'));
+    group.title = row.group === 'watch' ? t('移到持仓') : t('移回自选');
     group.addEventListener('click', function () {
       send('group', { symbol: row.symbol, group: row.group === 'watch' ? 'hold' : 'watch' });
     });
-    const trend = el('button', '', '走势');
-    trend.title = '日 K / 分时';
+    const trend = el('button', '', t('走势'));
+    trend.title = t('日 K / 分时');
     trend.addEventListener('click', function () { openChart(row.symbol, 'kline'); });
-    const edit = el('button', '', '编辑');
+    const edit = el('button', '', t('编辑'));
     edit.addEventListener('click', function () { openEdit(row); });
-    const remove = el('button', '', pendingRemove === row.symbol ? '确认?' : '删除');
+    const remove = el('button', '', pendingRemove === row.symbol ? t('确认?') : t('删除'));
     if (pendingRemove === row.symbol) remove.className = 'danger';
     remove.addEventListener('click', function () {
       if (pendingRemove === row.symbol) {
@@ -599,27 +786,27 @@
     const q = row.quote || {};
     const d = decimalsOf(row.symbol);
     const cells = [
-      ['昨收', priceText(row, q.prev_close)],
-      ['今开', priceText(row, q.open)],
-      ['最高', priceText(row, q.high)],
-      ['最低', priceText(row, q.low)],
-      ['成交量', volumeText(row)],
-      ['成交额', amountText(row)]
+      [t('昨收'), priceText(row, q.prev_close)],
+      [t('今开'), priceText(row, q.open)],
+      [t('最高'), priceText(row, q.high)],
+      [t('最低'), priceText(row, q.low)],
+      [t('成交量'), volumeText(row)],
+      [t('成交额'), amountText(row)]
     ];
     if (prefs.cardDetail === 'full') {
-      cells.push(['涨跌额', signed(q.change)]);
-      cells.push(['换手率', plainPct(q.turnover_rate)]);
-      cells.push(['振幅', plainPct(q.amplitude)]);
-      if (q.volume_ratio !== null && q.volume_ratio !== undefined) cells.push(['量比', Number(q.volume_ratio).toFixed(2)]);
-      if (q.avg_price !== null && q.avg_price !== undefined) cells.push(['均价', Number(q.avg_price).toFixed(d)]);
-      if (q.pe_ttm !== null && q.pe_ttm !== undefined) cells.push(['市盈率TTM', Number(q.pe_ttm).toFixed(2)]);
-      if (q.pb !== null && q.pb !== undefined) cells.push(['市净率', Number(q.pb).toFixed(2)]);
-      if (q.market_cap !== null && q.market_cap !== undefined) cells.push(['总市值', big(q.market_cap, '亿')]);
-      if (row.cost) cells.push(['成本', row.cost.toFixed(d)]);
-      if (row.shares) cells.push(['持仓数量', String(row.shares)]);
+      cells.push([t('涨跌额'), signed(q.change)]);
+      cells.push([t('换手率'), plainPct(q.turnover_rate)]);
+      cells.push([t('振幅'), plainPct(q.amplitude)]);
+      if (q.volume_ratio !== null && q.volume_ratio !== undefined) cells.push([t('量比'), Number(q.volume_ratio).toFixed(2)]);
+      if (q.avg_price !== null && q.avg_price !== undefined) cells.push([t('均价'), Number(q.avg_price).toFixed(d)]);
+      if (q.pe_ttm !== null && q.pe_ttm !== undefined) cells.push([t('市盈率TTM'), Number(q.pe_ttm).toFixed(2)]);
+      if (q.pb !== null && q.pb !== undefined) cells.push([t('市净率'), Number(q.pb).toFixed(2)]);
+      if (q.market_cap !== null && q.market_cap !== undefined) cells.push([t('总市值'), big(q.market_cap, '')]);
+      if (row.cost) cells.push([t('成本'), row.cost.toFixed(d)]);
+      if (row.shares) cells.push([t('持仓数量'), String(row.shares)]);
       if (pnl(row) !== null) {
-        cells.push(['浮动盈亏', pnlText(row)]);
-        cells.push(['盈亏比例', pnlPctText(row)]);
+        cells.push([t('浮动盈亏'), pnlText(row)]);
+        cells.push([t('盈亏比例'), pnlPctText(row)]);
       }
     }
     return cells;
@@ -630,8 +817,8 @@
     const low = value(q.low), high = value(q.high), prev = value(q.prev_close), now = value(q.price);
     const box = el('div', 'range');
     const head = el('div', 'head');
-    head.appendChild(el('span', '', '日内区间 · 振幅 ' + plainPct(q.amplitude)));
-    head.appendChild(el('span', '', '现价 ' + priceText(row, now)));
+    head.appendChild(el('span', '', t('日内区间') + ' · ' + t('振幅') + ' ' + plainPct(q.amplitude)));
+    head.appendChild(el('span', '', t('现价') + ' ' + priceText(row, now)));
     box.appendChild(head);
 
     const track = el('div', 'track');
@@ -658,9 +845,9 @@
     box.appendChild(track);
 
     const foot = el('div', 'foot');
-    foot.appendChild(el('span', '', '最低 ' + priceText(row, low)));
-    foot.appendChild(el('span', '', '昨收 ' + priceText(row, prev)));
-    foot.appendChild(el('span', '', '最高 ' + priceText(row, high)));
+    foot.appendChild(el('span', '', t('最低') + ' ' + priceText(row, low)));
+    foot.appendChild(el('span', '', t('昨收') + ' ' + priceText(row, prev)));
+    foot.appendChild(el('span', '', t('最高') + ' ' + priceText(row, high)));
     box.appendChild(foot);
     return box;
   }
@@ -736,11 +923,11 @@
       prefs.columns.forEach(function (key) {
         const def = COLUMN_DEFS[key];
         if (!def) return;
-        const th = el('th', def.num ? 'num' : '', def.label);
+        const th = el('th', def.num ? 'num' : '', t(def.label));
         th.dataset.sort = key;
         if (prefs.sortBy === key) th.dataset.dir = prefs.sortDesc ? 'desc' : 'asc';
         th.draggable = true;
-        th.title = '点击排序，拖动调整列顺序';
+        th.title = t('点击排序，拖动调整列顺序');
         th.addEventListener('click', function () {
           const patch = prefs.sortBy === key
             ? { sortDesc: !prefs.sortDesc }
@@ -762,7 +949,7 @@
         });
         tr.appendChild(th);
       });
-      const opsTh = el('th', 'num', '操作');
+      const opsTh = el('th', 'num', t('操作'));
       tr.appendChild(opsTh);
       thead.appendChild(tr);
       table.appendChild(thead);
@@ -798,8 +985,8 @@
     const list = visibleRows();
     if (!list.length) {
       listEl.appendChild(el('div', 'empty',
-        rows.length ? '该分组暂无股票，可在卡片上点「持仓 / 自选」移动。'
-                    : '暂无自选股。在上方输入代码、名称或拼音首字母后点「添加」。'));
+        rows.length ? t('该分组暂无股票，可在卡片上点「持仓 / 自选」移动。')
+                    : t('暂无自选股。在上方输入代码、名称或拼音首字母后点「添加」。')));
       return;
     }
     if (prefs.layout === 'table') {
@@ -812,8 +999,8 @@
   function renderFooter(msg) {
     $('status').textContent = msg.status || '';
     $('error').textContent = msg.error || '';
-    $('source').textContent = (msg.source || '腾讯财经') + '（公开接口）· ' + scheduleText();
-    $('mkt').textContent = market.label || '';
+    $('source').textContent = (msg.source || t('腾讯行情')) + t('（公开接口）· ') + scheduleText();
+    $('mkt').textContent = t(MARKET_LABELS[market.code] || market.label || '');
     $('mktDot').classList.toggle('live', !!market.live);
   }
 
@@ -826,24 +1013,29 @@
   /* ---------- settings ---------- */
 
   function option(value, label, current) {
-    const o = el('option', '', label);
+    const o = el('option', '', t(label));
     o.value = value;
     if (value === current) o.selected = true;
     return o;
   }
 
-  function selectField(label, key, options, hint) {
+  /**
+   * `current` overrides the value read from prefs (needed for the tri-state
+   * session policy); `toPatch` maps the option value onto a prefs patch.
+   */
+  function selectField(label, key, options, hint, current, toPatch) {
     const field = el('label', 'field');
-    field.appendChild(el('span', '', label));
+    field.appendChild(el('span', '', t(label)));
     const sel = el('select');
-    options.forEach(function (pair) { sel.appendChild(option(pair[0], pair[1], String(prefs[key]))); });
+    const now = current === undefined ? String(prefs[key]) : current;
+    options.forEach(function (pair) { sel.appendChild(option(pair[0], pair[1], now)); });
     sel.addEventListener('change', function () {
-      const patch = {};
-      patch[key] = isNaN(Number(sel.value)) ? sel.value : Number(sel.value);
+      const patch = toPatch ? toPatch(sel.value) : {};
+      if (!toPatch) patch[key] = isNaN(Number(sel.value)) ? sel.value : Number(sel.value);
       send('prefs', { patch: patch });
     });
     field.appendChild(sel);
-    if (hint) field.title = hint;
+    if (hint) field.title = t(hint);
     return field;
   }
 
@@ -858,13 +1050,13 @@
       send('prefs', { patch: patch });
     });
     wrap.appendChild(input);
-    wrap.appendChild(el('span', '', label));
+    wrap.appendChild(el('span', '', t(label)));
     return wrap;
   }
 
   function numberField(label, key, min, max, step) {
     const field = el('label', 'field');
-    field.appendChild(el('span', '', label));
+    field.appendChild(el('span', '', t(label)));
     const input = el('input');
     input.type = 'number';
     input.min = String(min); input.max = String(max); input.step = String(step);
@@ -885,8 +1077,8 @@
   function section(title, tag) {
     const panel = el('details', 'panel');
     panel.open = true;
-    const sum = el('summary', '', title);
-    if (tag) sum.appendChild(el('span', 'tag', tag));
+    const sum = el('summary', '', t(title));
+    if (tag) sum.appendChild(el('span', 'tag', t(tag)));
     panel.appendChild(sum);
     const body = el('div', 'body');
     panel.appendChild(body);
@@ -896,18 +1088,21 @@
   function renderSettings() {
     settingsEl.innerHTML = '';
     const head = el('div', 'settings-head');
-    head.appendChild(el('span', 'title', '设置'));
-    head.appendChild(el('span', 'muted', prefs.layout === 'card' ? '卡片 · 独立布局' : '表格 · 紧凑'));
+    head.appendChild(el('span', 'title', t('设置')));
+    head.appendChild(el('span', 'muted', t(prefs.layout === 'card' ? '卡片 · 独立布局' : '表格 · 紧凑')));
     head.appendChild(el('span', 'grow'));
-    const reset = el('button', '', '恢复默认');
+    const reset = el('button', '', t('恢复默认'));
     reset.addEventListener('click', function () { send('reset-prefs'); });
-    const done = el('button', 'primary', '完成');
+    const done = el('button', 'primary', t('完成'));
     done.addEventListener('click', toggleSettings);
     head.appendChild(reset);
     head.appendChild(done);
     settingsEl.appendChild(head);
 
     const look = section('布局与外观', prefs.layout === 'card' ? '卡片' : '表格');
+    look.body.appendChild(selectField('界面语言', 'lang', [
+      ['auto', '跟随 IDE'], ['zh', '中文'], ['en', 'English']
+    ]));
     look.body.appendChild(selectField('涨跌配色', 'colorScheme', [
       ['cn', '红涨绿跌（A 股）'], ['intl', '绿涨红跌（海外）'], ['cbf', '色盲友好（蓝 / 橙）']
     ]));
@@ -942,17 +1137,18 @@
           next = next.filter((c) => c !== key);
         } else {
           input.checked = true;
-          toast('至少保留一列', true);
+          toast(t('至少保留一列'), true);
           return;
         }
         send('prefs', { patch: { columns: next } });
       });
       wrap.appendChild(input);
-      wrap.appendChild(el('span', '', COLUMN_DEFS[key].label));
+      wrap.appendChild(el('span', '', t(COLUMN_DEFS[key].label)));
       grid.appendChild(wrap);
     });
     cols.body.appendChild(grid);
-    cols.body.appendChild(el('div', 'note', '表头可点击排序，拖动可调整列顺序；顺序会被记住。'));
+    cols.body.appendChild(el('div', 'note', t(
+      '表头可点击排序，拖动可调整列顺序；顺序会被记住。')));
     settingsEl.appendChild(cols.panel);
 
     const privacy = section('隐私 / 隐藏', prefs.hidden ? '已开启' : '已关闭');
@@ -962,25 +1158,30 @@
     privacy.body.appendChild(selectField('IDE 状态栏', 'statusBar', [
       ['index', '显示上证指数'], ['watch', '显示自选涨跌家数'], ['off', '隐藏状态栏项']
     ]));
-    privacy.body.appendChild(el('div', 'note', '隐藏模式下只保留上下箭头与涨跌幅，指数条与明细一并收起。'));
+    privacy.body.appendChild(el('div', 'note', t(
+      '隐藏模式下只保留上下箭头与涨跌幅，指数条与明细一并收起。')));
     settingsEl.appendChild(privacy.panel);
 
     const data = section('数据与提醒', scheduleText());
+    const callout = el('div', 'callout');
+    callout.appendChild(el('span', 'badge', t('刷新时段')));
+    callout.appendChild(el('span', '', sessionNote()));
+    data.body.appendChild(callout);
     data.body.appendChild(numberField('刷新间隔（秒，3–300）', 'intervalSec', 3, 300, 1));
+    data.body.appendChild(sessionField());
     data.body.appendChild(checkField('自动刷新', 'autoRefresh'));
-    data.body.appendChild(checkField('仅交易时段刷新', 'sessionOnly'));
     data.body.appendChild(numberField('涨跌提醒阈值（%，0 关闭）', 'alertPct', 0, 20, 0.1));
     data.body.appendChild(selectField('排序', 'sortBy', [
       ['manual', '自选顺序（可拖动排序）'], ['code', '代码'], ['name', '名称'], ['price', '现价'],
       ['pct', '涨跌幅'], ['change', '涨跌额'], ['volume', '成交量'], ['pnl', '浮动盈亏']
     ]));
     data.body.appendChild(checkField('降序排列', 'sortDesc'));
-    data.body.appendChild(el('div', 'note',
-      '「仅交易时段刷新」—— A 股时段为北京时间 09:30–11:30、13:00–15:00。开启后：开盘按上面的间隔轮询；午休、收盘、周末自动停表，不再请求行情接口；到下一个开盘时间自动恢复，不必手动点刷新。'));
-    data.body.appendChild(el('div', 'note',
-      '节假日开盘后拿到的仍是上一交易日的数据，插件会先每 45 秒重试两次，再退避为 5 分钟一次，直到行情真正更新。关闭该开关则全天按间隔轮询，适合盯港股 / 美股时段；顶栏「刷新」按钮和 Ctrl+Alt+Shift+S 不受限制，随时可手动拉取。'));
-    data.body.appendChild(el('div', 'note',
-      '涨跌提醒：达到阈值时推送一次 IDE 通知，并在卡片左侧标出；阈值变化后重新计数。'));
+    data.body.appendChild(el('div', 'note', t(
+      '交易时段（北京时间）：09:30–11:30、13:00–15:00。开启时段刷新后，开盘按间隔轮询，午休、收盘、周末自动停表，不再请求行情接口；到下一个开盘时间自动恢复，不必手动点刷新。')));
+    data.body.appendChild(el('div', 'note', t(
+      '节假日开盘后拿到的仍是上一交易日的数据，插件会先每 45 秒重试两次，再退避为 5 分钟一次，直到行情真正更新。选择全天则按间隔一直轮询，适合盯港股 / 美股时段；顶栏「刷新」和 Ctrl+Alt+Shift+S 不受限制，随时可手动拉取。')));
+    data.body.appendChild(el('div', 'note', t(
+      '涨跌提醒：达到阈值时推送一次 IDE 通知，并在卡片左侧标出；阈值变化后重新计数。')));
     settingsEl.appendChild(data.panel);
   }
 
@@ -998,7 +1199,7 @@
 
   function openEdit(row) {
     editing = row.symbol;
-    $('editTitle').textContent = '编辑 · ' + (row.alias || (row.quote && row.quote.name) || row.symbol);
+    $('editTitle').textContent = t('编辑') + ' · ' + (row.alias || (row.quote && row.quote.name) || row.symbol);
     $('editAlias').value = row.alias || '';
     $('editCost').value = row.cost ? String(row.cost) : '';
     $('editShares').value = row.shares ? String(row.shares) : '';
@@ -1032,7 +1233,7 @@
     const row = rows.filter((r) => r.symbol === symbol)[0];
     $('chartTitle').textContent =
       (row ? nameOf(row) + ' · ' : '') + bareCode(symbol);
-    $('chartHint').textContent = '加载中…';
+    $('chartHint').textContent = t('加载中…');
     $('chartModal').hidden = false;
     syncChartSeg();
     drawChart();
@@ -1161,7 +1362,7 @@
     if (error) {
       suggestEl.appendChild(el('div', 'hint', error));
     } else if (!results.length) {
-      suggestEl.appendChild(el('div', 'hint', '没有匹配的股票'));
+      suggestEl.appendChild(el('div', 'hint', t('没有匹配的股票')));
     } else {
       results.forEach(function (item) {
         const b = el('button');
@@ -1243,14 +1444,46 @@
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
+  /** Market status codes the component sends, so the chip can be localised. */
+  const MARKET_LABELS = {
+    live: '交易中', break: '午间休市', preopen: '未开盘',
+    closed: '已休市', weekend: '周末休市', holiday: '休市'
+  };
+
+  /** Tri-state refresh window: auto / A-share hours only / all day. */
+  function sessionField() {
+    const current = prefs.sessionOnly === null || prefs.sessionOnly === undefined
+      ? 'auto' : (prefs.sessionOnly ? 'session' : 'always');
+    return selectField('刷新时段', 'sessionOnly', [
+      ['auto', '自动（自选股含港股 / 美股则全天）'],
+      ['session', '仅 A 股交易时段（09:30–11:30、13:00–15:00）'],
+      ['always', '全天按间隔轮询']
+    ], null, current, function (value) {
+      return { sessionOnly: value === 'auto' ? null : value === 'session' };
+    });
+  }
+
+  /** One line saying which window is in force, and why. */
+  function sessionNote() {
+    if (!policy.auto) {
+      return policy.only ? t('手动：仅 A 股交易时段刷新') : t('手动：全天按间隔轮询');
+    }
+    const list = policy.overseas || [];
+    if (!list.length) return t('自动：自选股均为 A 股，仅交易时段刷新');
+    return tf('自动：自选股含 {list}，已切换为全天轮询', {
+      list: list.join(L === 'zh' ? '、' : ', ')
+    });
+  }
+
   /** What the poll timer is doing right now, for the footer and the tag. */
   function scheduleText() {
-    if (!prefs.autoRefresh) return '手动刷新';
-    if (!prefs.sessionOnly) return '每 ' + prefs.intervalSec + ' 秒';
-    if (market.live) return '每 ' + prefs.intervalSec + ' 秒';
-    if (!nextAt) return '休市暂停';
+    if (!prefs.autoRefresh) return t('手动刷新');
+    const every = tf('每 {n} 秒', { n: prefs.intervalSec });
+    if (!policy.only) return every;
+    if (market.live) return every;
+    if (!nextAt) return t('休市暂停');
     const at = new Date(nextAt);
-    return '休市暂停 · ' + pad2(at.getHours()) + ':' + pad2(at.getMinutes()) + ' 恢复';
+    return t('休市暂停') + tf('· {time} 恢复', { time: pad2(at.getHours()) + ':' + pad2(at.getMinutes()) });
   }
 
   /* ---------- messages ---------- */
@@ -1263,10 +1496,17 @@
     if (msg.type === 'snapshot') {
       rows = msg.rows || [];
       indices = msg.indices || [];
-      market = msg.market || { label: '', live: false };
+      market = msg.market || { label: '', code: '', live: false };
+      policy = msg.sessionPolicy || policy;
       const next = Object.assign({}, DEFAULT_PREFS, msg.prefs || {});
       const prefsChanged = JSON.stringify(next) !== JSON.stringify(prefs);
+      const langChanged = (msg.locale || locale) !== locale || next.lang !== prefs.lang;
+      locale = msg.locale || locale;
       prefs = next;
+      if (!langApplied || langChanged) {
+        applyLang();
+        langApplied = true;
+      }
       applyPrefs();
       armTimer(msg.nextRefreshMs);
       renderAll();
@@ -1285,13 +1525,13 @@
     }
     if (msg.type === 'chart' && msg.symbol === chart.symbol) {
       if (msg.error) {
-        $('chartHint').textContent = '图表获取失败：' + msg.error;
+        $('chartHint').textContent = t('图表获取失败：') + msg.error;
         return;
       }
       chart.points = msg.points || [];
       chart.base = Number(msg.prevClose) || 0;
       $('chartHint').textContent =
-        (chart.kind === 'minute' ? '分时' : '日 K') + ' · ' + chart.points.length + ' 个点 · 数据来源：腾讯';
+        t(chart.kind === 'minute' ? '分时' : '日K') + ' · ' + chart.points.length + ' ' + t('个点 · 数据来源：腾讯');
       drawChart();
     }
   }
@@ -1360,7 +1600,9 @@
         { symbol: 'sz399001', name: '深证成指', price: 10599.24, change_pct: -0.95 },
         { symbol: 'sz399006', name: '创业板指', price: 2301.07, change_pct: -2.25 }
       ],
-      market: { label: '已休市', live: false },
+      market: { label: '已休市', code: 'closed', live: false },
+      sessionPolicy: { only: true, auto: true, overseas: [] },
+      locale: 'zh-CN',
       nextRefreshMs: 0,
       source: '腾讯行情', status: '2 只 · 腾讯行情 · 0s 前', error: '', clock: '15:00:03', ageSec: 0,
       prefs: DEFAULT_PREFS

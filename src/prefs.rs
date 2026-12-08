@@ -58,8 +58,11 @@ pub struct Prefs {
     pub status_bar: String,
     pub interval_sec: u32,
     pub auto_refresh: bool,
-    /// Only poll while the A-share session is open; nap between sessions.
-    pub session_only: bool,
+    /// `None` follows the watchlist (all A-shares → session hours only);
+    /// `Some(true)` forces A-share session hours, `Some(false)` polls all day.
+    pub session_only: Option<bool>,
+    /// `auto`, `zh` or `en` for the WebView text.
+    pub lang: String,
     /// Absolute change percent that triggers a notification; 0 disables it.
     pub alert_pct: f64,
     /// `manual`, `code`, `name`, `price`, `pct`, `change`, `volume`, `pnl`.
@@ -88,7 +91,8 @@ impl Default for Prefs {
             status_bar: "index".into(),
             interval_sec: DEFAULT_INTERVAL_SECS,
             auto_refresh: true,
-            session_only: true,
+            session_only: None,
+            lang: "auto".into(),
             alert_pct: 0.0,
             sort_by: "manual".into(),
             sort_desc: false,
@@ -202,12 +206,22 @@ impl Prefs {
             ("hideNames", &mut self.hide_names),
             ("hidePrices", &mut self.hide_prices),
             ("autoRefresh", &mut self.auto_refresh),
-            ("sessionOnly", &mut self.session_only),
             ("sortDesc", &mut self.sort_desc),
         ] {
             if let Some(v) = flag(key) {
                 *slot = v;
             }
+        }
+        // Three states: `null` follows the watchlist, a boolean pins it.
+        if let Some(v) = obj.get("sessionOnly") {
+            if v.is_null() {
+                self.session_only = None;
+            } else if let Some(b) = v.as_bool() {
+                self.session_only = Some(b);
+            }
+        }
+        if let Some(v) = text("lang").and_then(|v| one_of(v, &["auto", "zh", "en"])) {
+            self.lang = v;
         }
         if let Some(v) = text("tablePreset").and_then(|v| one_of(v, &["std", "lite", "all", "custom"]))
         {
@@ -303,11 +317,25 @@ mod tests {
     }
 
     #[test]
-    fn session_only_defaults_on_and_can_be_switched_off() {
+    fn session_policy_is_three_way_and_defaults_to_auto() {
         let mut p = Prefs::default();
-        assert!(p.session_only);
+        assert_eq!(p.session_only, None, "auto by default");
+        assert!(p.apply(&serde_json::json!({"sessionOnly": true})));
+        assert_eq!(p.session_only, Some(true));
         assert!(p.apply(&serde_json::json!({"sessionOnly": false})));
-        assert!(!p.session_only);
+        assert_eq!(p.session_only, Some(false));
+        assert!(p.apply(&serde_json::json!({"sessionOnly": null})));
+        assert_eq!(p.session_only, None, "null restores automatic mode");
+    }
+
+    #[test]
+    fn lang_accepts_known_tags_only() {
+        let mut p = Prefs::default();
+        assert_eq!(p.lang, "auto");
+        assert!(p.apply(&serde_json::json!({"lang": "en"})));
+        assert_eq!(p.lang, "en");
+        assert!(!p.apply(&serde_json::json!({"lang": "de"})));
+        assert_eq!(p.lang, "en");
     }
 
     #[test]

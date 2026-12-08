@@ -9,7 +9,9 @@ use crate::{
 use openidea_plugin::{Error, HttpRequest, host};
 
 const QUOTE_HOST: &str = "qt.gtimg.cn";
-const SOURCE_LABEL: &str = "腾讯行情";
+fn source_label() -> &'static str {
+    crate::text::pick("腾讯行情", "Tencent Finance")
+}
 /// Guard against duplicate hello + timer requests; user refresh bypasses it.
 const THROTTLE_SECS: i64 = 2;
 
@@ -45,14 +47,15 @@ pub fn sync(state: &mut State, force: bool) -> Result<(), Error> {
 
     let symbols = symbols_for(state);
     if symbols.is_empty() {
-        state.meta.last_error = Some("自选股为空，请先添加股票".into());
+        state.meta.last_error =
+            Some(crate::text::pick("自选股为空，请先添加股票", "Empty watchlist: add a symbol first").into());
         let _ = state.save_meta();
         crate::publish(state);
         return Ok(());
     }
 
-    let task = host::begin_task("刷新股票行情", true);
-    task.report(0, Some(3), Some("请求腾讯行情"));
+    let task = host::begin_task(crate::text::pick("刷新股票行情", "Refreshing quotes"), true);
+    task.report(0, Some(3), Some(crate::text::pick("请求腾讯行情", "Requesting Tencent Finance")));
     if task.is_cancelled() {
         return Ok(());
     }
@@ -68,15 +71,31 @@ pub fn sync(state: &mut State, force: bool) -> Result<(), Error> {
         Ok(response) if response.status == 200 => {
             match crate::quote::parse_tencent(&response.body) {
                 Ok(quotes) => outcome = Some(quotes),
-                Err(e) => last_error = Some(format!("腾讯行情解析失败：{e}")),
+                Err(e) => {
+                    last_error = Some(format!(
+                        "{} {e}",
+                        crate::text::pick("腾讯行情解析失败：", "Tencent payload unreadable:")
+                    ))
+                }
             }
         }
-        Ok(response) => last_error = Some(format!("腾讯行情 HTTP {}", response.status)),
+        Ok(response) => {
+            last_error =
+                Some(format!("{} HTTP {}", crate::text::pick("腾讯行情", "Tencent Finance"), response.status))
+        }
         Err(Error::Denied(cap)) => {
-            last_error = Some(format!("网络权限未授予（{cap}），显示上次缓存"))
+            last_error = Some(format!(
+                "{} {cap}",
+                crate::text::pick(
+                    "网络权限未授予，显示上次缓存：",
+                    "Network grant missing, showing the last cache:"
+                )
+            ))
         }
         Err(Error::Cancelled) => return Ok(()),
-        Err(e) => last_error = Some(format!("腾讯行情：{e}")),
+        Err(e) => {
+            last_error = Some(format!("{} {e}", crate::text::pick("腾讯行情：", "Tencent Finance:")))
+        }
     }
 
     match outcome {
@@ -84,7 +103,7 @@ pub fn sync(state: &mut State, force: bool) -> Result<(), Error> {
             let (indices, quotes): (Vec<Quote>, Vec<Quote>) =
                 parsed.into_iter().partition(|q| is_index(&q.symbol));
             state.snapshot =
-                Some(Snapshot { fetched_at: now, source: SOURCE_LABEL.into(), quotes, indices });
+                Some(Snapshot { fetched_at: now, source: source_label().into(), quotes, indices });
             state.meta.last_fetch_at = now;
             state.meta.failures = 0;
             state.meta.last_error = None;
@@ -104,7 +123,7 @@ pub fn sync(state: &mut State, force: bool) -> Result<(), Error> {
         }
         None => {
             state.meta.failures = state.meta.failures.saturating_add(1);
-            state.meta.last_error = last_error.or_else(|| Some("行情源不可达".into()));
+            state.meta.last_error = last_error.or_else(|| Some(crate::text::pick("行情源不可达", "Quote source unreachable").into()));
             let _ = state.save_meta();
         }
     }
@@ -210,6 +229,7 @@ mod tests {
     #[test]
     fn bad_payload_keeps_previous_snapshot() {
         let h = mock();
+        h.set_locale("zh-CN");
         h.on_fetch(|_| Ok(HttpResponse { status: 200, headers: vec![], body: b"bad".to_vec() }));
         let mut s = State::load();
         s.watch.push(WatchItem { symbol: "sh600519".into(), ..Default::default() });
@@ -221,7 +241,8 @@ mod tests {
 
     #[test]
     fn denied_network_degrades_without_failing() {
-        let _h = MockHost::install().with_capabilities(&["storage"]);
+        let h = MockHost::install().with_capabilities(&["storage"]);
+        h.set_locale("zh-CN");
         let mut s = State::load();
         s.watch.push(WatchItem { symbol: "sh600519".into(), ..Default::default() });
         sync(&mut s, true).unwrap();

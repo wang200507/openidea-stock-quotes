@@ -1,11 +1,11 @@
 id = "wang200507.stock-quotes"
 name = "Stock Quotes 实时股票"
-version = "0.2.1"
-description = "OpenIDEA 侧边栏实时股票盯盘：卡片 / 表格双视图、自选与持仓分组、大盘指数条、日内区间与振幅、列可配置排序、隐藏模式、涨跌提醒，支持 A 股、港股与美股。"
+version = "0.2.2"
+description = "Real-time quotes in the OpenIDEA side panel: card and table views, watchlist and holdings groups, index bar, day-range bars, configurable sortable columns, hidden mode and price alerts, covering A-shares, Hong Kong and US symbols."
 authors = ["wang200507"]
 license = "MIT"
 homepage = "https://github.com/wang200507/openidea-stock-quotes"
-change-notes = "0.2.1 — 刷新节奏改由交易时段驱动：开盘后按设定间隔轮询，午休、收盘、周末自动停表，到下一个开盘时间自动恢复，收盘后不再请求行情接口；「数据与提醒」新增「仅交易时段刷新」开关与时段、退避规则说明。"
+change-notes = "0.2.2 — The refresh timer now follows the trading session: it starts after the open and stops after the close instead of polling all day. The refresh window is a three-way choice (auto by watchlist market, A-share hours, all day) with a callout explaining what is in force. The panel and this page are bilingual."
 categories = ["tools"]
 icon = "icons/plugin.svg"
 icon-dark = "icons/plugin-dark.svg"
@@ -19,42 +19,42 @@ optional = ["net:qt.gtimg.cn", "net:proxy.finance.qq.com"]
 
 [[contributes.commands]]
 id = "refresh"
-title = "Stock Quotes: 刷新行情"
+title = "Stock Quotes: Refresh Quotes"
 category = "Stock Quotes"
 
 [[contributes.commands]]
 id = "add"
-title = "Stock Quotes: 添加自选股"
+title = "Stock Quotes: Add Symbol"
 category = "Stock Quotes"
 
 [[contributes.commands]]
 id = "remove"
-title = "Stock Quotes: 移除自选股"
+title = "Stock Quotes: Remove Symbol"
 category = "Stock Quotes"
 
 [[contributes.commands]]
 id = "open"
-title = "Stock Quotes: 打开行情页"
+title = "Stock Quotes: Open Quote Page"
 category = "Stock Quotes"
 
 [[contributes.commands]]
 id = "reveal"
-title = "Stock Quotes: 显示行情面板"
+title = "Stock Quotes: Show Panel"
 category = "Stock Quotes"
 
 [[contributes.commands]]
 id = "toggle-hide"
-title = "Stock Quotes: 切换隐藏模式"
+title = "Stock Quotes: Toggle Hidden Mode"
 category = "Stock Quotes"
 
 [[contributes.commands]]
 id = "reset-prefs"
-title = "Stock Quotes: 恢复默认设置"
+title = "Stock Quotes: Reset Preferences"
 category = "Stock Quotes"
 
 [[contributes.commands]]
 id = "test-connection"
-title = "Stock Quotes: 测试行情源"
+title = "Stock Quotes: Test Feed"
 category = "Stock Quotes"
 
 [[contributes.keymaps]]
@@ -67,7 +67,7 @@ key = "Alt+Shift+H"
 
 [[contributes.views]]
 id = "watchlist"
-title = "实时股票"
+title = "Real-time Quotes"
 icon = "icons/view.svg"
 location = "right"
 header = "none"
@@ -75,6 +75,6 @@ web = "web/board.html"
 
 [[contributes.statusBar]]
 id = "stockquotes.index"
-text = "行情 —"
-tooltip = "点击刷新行情"
+text = "Quotes —"
+tooltip = "Click to refresh"
 command = "refresh"

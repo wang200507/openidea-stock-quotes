@@ -7,6 +7,8 @@ const BEIJING_OFFSET: i64 = 8 * 3_600;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MarketStatus {
     pub label: &'static str,
+    /// Stable identifier the page localises; `label` stays as a fallback.
+    pub code: &'static str,
     pub live: bool,
 }
 
@@ -112,24 +114,24 @@ pub fn status(ts: i64, quote_day: Option<&str>) -> MarketStatus {
     let wd = weekday(ts);
 
     if wd == 0 || wd == 6 {
-        return MarketStatus { label: "周末休市", live: false };
+        return MarketStatus { label: "周末休市", code: "weekend", live: false };
     }
     let morning = (9 * 60 + 30..11 * 60 + 30).contains(&minutes);
     let afternoon = (13 * 60..15 * 60).contains(&minutes);
     if morning || afternoon {
         if let Some(day) = quote_day {
             if day != today(ts) {
-                return MarketStatus { label: "休市", live: false };
+                return MarketStatus { label: "休市", code: "holiday", live: false };
             }
         }
-        return MarketStatus { label: "交易中", live: true };
+        return MarketStatus { label: "交易中", code: "live", live: true };
     }
     if (11 * 60 + 30..13 * 60).contains(&minutes) {
-        MarketStatus { label: "午间休市", live: false }
+        MarketStatus { label: "午间休市", code: "break", live: false }
     } else if minutes < 9 * 60 + 30 {
-        MarketStatus { label: "未开盘", live: false }
+        MarketStatus { label: "未开盘", code: "preopen", live: false }
     } else {
-        MarketStatus { label: "已休市", live: false }
+        MarketStatus { label: "已休市", code: "closed", live: false }
     }
 }
 
@@ -175,6 +177,16 @@ pub(crate) mod tests {
         let s = status(at(2026, 12, 7, 10, 0), Some("2026-12-04"));
         assert!(!s.live);
         assert_eq!(s.label, "休市");
+    }
+
+    #[test]
+    fn every_status_carries_a_stable_code() {
+        assert_eq!(status(at(2026, 12, 7, 10, 0), Some("2026-12-07")).code, "live");
+        assert_eq!(status(at(2026, 12, 7, 12, 0), Some("2026-12-07")).code, "break");
+        assert_eq!(status(at(2026, 12, 7, 9, 0), Some("2026-12-07")).code, "preopen");
+        assert_eq!(status(at(2026, 12, 7, 16, 0), Some("2026-12-07")).code, "closed");
+        assert_eq!(status(at(2026, 12, 12, 10, 0), Some("2026-12-12")).code, "weekend");
+        assert_eq!(status(at(2026, 12, 7, 10, 0), Some("2026-12-04")).code, "holiday");
     }
 
     #[test]

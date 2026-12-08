@@ -95,7 +95,7 @@ pub fn parse_tencent(bytes: &[u8]) -> Result<Vec<Quote>, String> {
     }
 
     if quotes.is_empty() {
-        return Err("行情响应中没有可用数据".into());
+        return Err("no usable quotes in the response".into());
     }
     Ok(quotes)
 }

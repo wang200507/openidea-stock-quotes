@@ -122,7 +122,7 @@ pub fn normalize(input: &str) -> Result<String, Error> {
         return Ok(format!("{market}{raw}"));
     }
 
-    Err(Error::Invalid(format!("无法识别股票代码：{input}")))
+    Err(Error::Invalid(format!("unrecognised symbol: {input}")))
 }
 
 fn parse_market_code(lower: &str) -> Result<String, Error> {
@@ -199,7 +199,7 @@ mod tests {
         assert_eq!(normalize("430047").unwrap(), "bj430047");
         assert_eq!(normalize("hk00700").unwrap(), "hk00700");
         assert_eq!(normalize("usAAPL").unwrap(), "usAAPL");
-        assert!(normalize("us aapl").unwrap_err().to_string().contains("无法识别"));
+        assert!(normalize("us aapl").unwrap_err().to_string().contains("unrecognised"));
     }
 
     #[test]
