@@ -43,6 +43,18 @@ fn quote_of<'a>(state: &'a State, symbol: &str) -> Option<&'a Quote> {
     state.snapshot.as_ref().and_then(|s| s.quotes.iter().find(|q| q.symbol == symbol))
 }
 
+/// `yyyy-MM-dd` of the freshest quote we hold (indices first, then the
+/// watchlist). Inside session hours a value other than today means a holiday.
+pub(crate) fn quote_day(state: &State) -> Option<&str> {
+    let snapshot = state.snapshot.as_ref()?;
+    snapshot
+        .indices
+        .iter()
+        .chain(snapshot.quotes.iter())
+        .filter_map(|q| q.time_text.get(..10))
+        .find(|day| day.len() == 10)
+}
+
 /// One message shape for the page. The page only renders; it never fetches.
 fn snapshot_json(state: &State) -> String {
     let rows: Vec<serde_json::Value> = state
@@ -71,15 +83,13 @@ fn snapshot_json(state: &State) -> String {
         })
         .unwrap_or_default();
 
+    let now = state::now_secs();
     let (clock, age) = match &state.snapshot {
-        Some(s) => (state::clock_of(s.fetched_at), state::now_secs().saturating_sub(s.fetched_at)),
+        Some(s) => (state::clock_of(s.fetched_at), now.saturating_sub(s.fetched_at)),
         None => (String::new(), -1),
     };
-    let quote_day = indices
-        .first()
-        .and_then(|q| q.time_text.get(..10))
-        .filter(|d| d.len() == 10);
-    let market = market::status(state::now_secs(), quote_day);
+    let market = market::status(now, quote_day(state));
+    let next_ms = next_poll_ms(state, now, market.live);
     let watch_count = state.watch.iter().filter(|w| w.group == Group::Watch).count();
 
     serde_json::json!({
@@ -89,6 +99,7 @@ fn snapshot_json(state: &State) -> String {
         "counts": { "watch": watch_count, "hold": state.watch.len() - watch_count },
         "prefs": state.prefs,
         "market": { "label": market.label, "live": market.live },
+        "nextRefreshMs": next_ms,
         "source": state.snapshot.as_ref().map(|s| s.source.as_str()).unwrap_or(""),
         "fetchedAt": state.snapshot.as_ref().map(|s| s.fetched_at).unwrap_or(0),
         "clock": clock,
@@ -97,6 +108,36 @@ fn snapshot_json(state: &State) -> String {
         "status": state.status_text(),
     })
     .to_string()
+}
+
+/// How long the page should wait before its next automatic poll, in
+/// milliseconds. `0` tells the page to stop its timer and wait for a manual
+/// refresh — that is how the panel stays silent after the close.
+fn next_poll_ms(state: &State, now: i64, live: bool) -> i64 {
+    if !state.prefs.auto_refresh {
+        return 0;
+    }
+    let interval = i64::from(state.prefs.interval_sec.max(3)) * 1_000;
+    if !state.prefs.session_only {
+        return interval;
+    }
+    if live {
+        return interval;
+    }
+    let secs = match market::window(now) {
+        // Inside the session window with quotes still dated yesterday: either
+        // the first print is late or today is a holiday. Retry briefly, then
+        // back off so a holiday does not turn into a poll storm.
+        market::Window::Morning | market::Window::Afternoon => {
+            if state.meta.stale_polls <= 2 {
+                45
+            } else {
+                300
+            }
+        }
+        _ => market::secs_to_next_open(now).clamp(30, 7 * 86_400),
+    };
+    secs * 1_000
 }
 
 fn status_text(state: &State) -> String {
@@ -663,5 +704,46 @@ mod tests {
         let (h, mut p) = plugin();
         p.run_command("open", &h.invocation(), Some("hk00700")).unwrap();
         assert!(h.opened_urls().iter().any(|u| u.contains("10jqka.com.cn/HK00700/")));
+    }
+
+    #[test]
+    fn poll_timer_follows_the_session_and_stops_after_the_close() {
+        let _h = mock();
+        let mut p = StockPlugin::default();
+        let open = market::tests::at(2026, 12, 8, 10, 0);
+        let lunch = market::tests::at(2026, 12, 8, 12, 0);
+        let close = market::tests::at(2026, 12, 8, 16, 0);
+
+        // Session-only off: the plain interval, whatever the clock says.
+        p.state.prefs.session_only = false;
+        assert_eq!(next_poll_ms(&p.state, close, false), 10_000);
+
+        // Session-only on, market live: the plain interval.
+        p.state.prefs.session_only = true;
+        assert_eq!(next_poll_ms(&p.state, open, true), 10_000);
+
+        // Lunch break: nap until 13:00 instead of polling.
+        assert_eq!(next_poll_ms(&p.state, lunch, false), 3_600_000);
+
+        // After the close on a Tuesday: wake at Wednesday 09:30.
+        assert_eq!(next_poll_ms(&p.state, close, false), (17 * 3_600 + 30 * 60) * 1_000);
+
+        // Auto refresh off: stop the timer outright.
+        p.state.prefs.auto_refresh = false;
+        assert_eq!(next_poll_ms(&p.state, open, true), 0);
+    }
+
+    #[test]
+    fn a_stale_feed_backs_the_poll_timer_off() {
+        let _h = mock();
+        let mut p = StockPlugin::default();
+        let morning = market::tests::at(2026, 12, 8, 10, 0);
+        p.state.prefs.interval_sec = 5;
+
+        // Inside the window but yesterday's date: retry quickly at first.
+        assert_eq!(next_poll_ms(&p.state, morning, false), 45_000);
+        // A holiday keeps answering with the old date: back off to 5 minutes.
+        p.state.meta.stale_polls = 3;
+        assert_eq!(next_poll_ms(&p.state, morning, false), 300_000);
     }
 }

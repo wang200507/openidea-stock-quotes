@@ -291,7 +291,7 @@
     tablePreset: 'std', tableHeader: true,
     columns: ['code', 'name', 'price', 'pct', 'change', 'prevClose', 'volume'],
     hidden: false, hideNames: true, hidePrices: true, statusBar: 'index',
-    intervalSec: 10, autoRefresh: true, alertPct: 0, sortBy: 'manual', sortDesc: false
+    intervalSec: 10, autoRefresh: true, sessionOnly: true, alertPct: 0, sortBy: 'manual', sortDesc: false
   };
 
   const COLUMN_DEFS = {
@@ -338,6 +338,8 @@
   let market = { label: '', live: false };
   let activeGroup = 'watch';
   let timer = null;
+  let watchdog = null;
+  let nextAt = 0;
   let toastTimer = null;
   let pendingRemove = null;
   let pendingRemoveTimer = null;
@@ -477,7 +479,6 @@
     Array.prototype.forEach.call($('layoutSeg').children, function (b) {
       b.classList.toggle('on', b.dataset.layout === prefs.layout);
     });
-    restartTimer();
   }
 
   function visibleGroups() {
@@ -811,7 +812,7 @@
   function renderFooter(msg) {
     $('status').textContent = msg.status || '';
     $('error').textContent = msg.error || '';
-    $('source').textContent = (msg.source || '腾讯财经') + '（公开接口，轮询）· 每 ' + prefs.intervalSec + ' 秒';
+    $('source').textContent = (msg.source || '腾讯财经') + '（公开接口）· ' + scheduleText();
     $('mkt').textContent = market.label || '';
     $('mktDot').classList.toggle('live', !!market.live);
   }
@@ -964,16 +965,22 @@
     privacy.body.appendChild(el('div', 'note', '隐藏模式下只保留上下箭头与涨跌幅，指数条与明细一并收起。'));
     settingsEl.appendChild(privacy.panel);
 
-    const data = section('数据与提醒', '每 ' + prefs.intervalSec + ' 秒');
+    const data = section('数据与提醒', scheduleText());
     data.body.appendChild(numberField('刷新间隔（秒，3–300）', 'intervalSec', 3, 300, 1));
+    data.body.appendChild(checkField('自动刷新', 'autoRefresh'));
+    data.body.appendChild(checkField('仅交易时段刷新', 'sessionOnly'));
     data.body.appendChild(numberField('涨跌提醒阈值（%，0 关闭）', 'alertPct', 0, 20, 0.1));
     data.body.appendChild(selectField('排序', 'sortBy', [
       ['manual', '自选顺序（可拖动排序）'], ['code', '代码'], ['name', '名称'], ['price', '现价'],
       ['pct', '涨跌幅'], ['change', '涨跌额'], ['volume', '成交量'], ['pnl', '浮动盈亏']
     ]));
-    data.body.appendChild(checkField('自动刷新', 'autoRefresh'));
     data.body.appendChild(checkField('降序排列', 'sortDesc'));
-    data.body.appendChild(el('div', 'note', '达到阈值时推送一次 IDE 通知，并在卡片左侧标出；阈值变化后重新计数。'));
+    data.body.appendChild(el('div', 'note',
+      '「仅交易时段刷新」—— A 股时段为北京时间 09:30–11:30、13:00–15:00。开启后：开盘按上面的间隔轮询；午休、收盘、周末自动停表，不再请求行情接口；到下一个开盘时间自动恢复，不必手动点刷新。'));
+    data.body.appendChild(el('div', 'note',
+      '节假日开盘后拿到的仍是上一交易日的数据，插件会先每 45 秒重试两次，再退避为 5 分钟一次，直到行情真正更新。关闭该开关则全天按间隔轮询，适合盯港股 / 美股时段；顶栏「刷新」按钮和 Ctrl+Alt+Shift+S 不受限制，随时可手动拉取。'));
+    data.body.appendChild(el('div', 'note',
+      '涨跌提醒：达到阈值时推送一次 IDE 通知，并在卡片左侧标出；阈值变化后重新计数。'));
     settingsEl.appendChild(data.panel);
   }
 
@@ -1203,10 +1210,47 @@
 
   /* ---------- timer ---------- */
 
-  function restartTimer() {
-    if (timer) { clearInterval(timer); timer = null; }
+  /**
+   * The component owns the clock and sends `nextRefreshMs` with every snapshot:
+   * the trading interval while the market is live, the wait until the next
+   * opening bell while it is closed, 0 when polling must stop. The page only
+   * holds one timeout, so a closed market costs no requests at all.
+   */
+  function stopTimer() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+    nextAt = 0;
+  }
+
+  function armTimer(delayMs) {
+    stopTimer();
     if (!prefs.autoRefresh) return;
-    timer = setInterval(function () { send('refresh'); }, Math.max(3, prefs.intervalSec) * 1000);
+    const ms = Number(delayMs);
+    if (!ms || ms <= 0 || isNaN(ms)) return;
+    nextAt = Date.now() + ms;
+    timer = setTimeout(function () {
+      timer = null;
+      nextAt = 0;
+      send('refresh');
+      // A failed fetch answers nothing, so fall back to the plain interval
+      // instead of leaving the panel frozen on old prices.
+      watchdog = setTimeout(function () {
+        watchdog = null;
+        if (prefs.autoRefresh) armTimer(Math.max(3, prefs.intervalSec) * 1000);
+      }, 20000);
+    }, ms);
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  /** What the poll timer is doing right now, for the footer and the tag. */
+  function scheduleText() {
+    if (!prefs.autoRefresh) return '手动刷新';
+    if (!prefs.sessionOnly) return '每 ' + prefs.intervalSec + ' 秒';
+    if (market.live) return '每 ' + prefs.intervalSec + ' 秒';
+    if (!nextAt) return '休市暂停';
+    const at = new Date(nextAt);
+    return '休市暂停 · ' + pad2(at.getHours()) + ':' + pad2(at.getMinutes()) + ' 恢复';
   }
 
   /* ---------- messages ---------- */
@@ -1221,11 +1265,10 @@
       indices = msg.indices || [];
       market = msg.market || { label: '', live: false };
       const next = Object.assign({}, DEFAULT_PREFS, msg.prefs || {});
-      const intervalChanged = next.intervalSec !== prefs.intervalSec || next.autoRefresh !== prefs.autoRefresh;
       const prefsChanged = JSON.stringify(next) !== JSON.stringify(prefs);
       prefs = next;
       applyPrefs();
-      if (intervalChanged) restartTimer();
+      armTimer(msg.nextRefreshMs);
       renderAll();
       if (prefsChanged && !settingsEl.hidden) renderSettings();
       renderFooter(msg);
@@ -1286,10 +1329,9 @@
   });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
-      if (timer) { clearInterval(timer); timer = null; }
+      stopTimer();
     } else {
       send('refresh');
-      restartTimer();
     }
   });
   window.addEventListener('resize', drawChart);
@@ -1319,6 +1361,7 @@
         { symbol: 'sz399006', name: '创业板指', price: 2301.07, change_pct: -2.25 }
       ],
       market: { label: '已休市', live: false },
+      nextRefreshMs: 0,
       source: '腾讯行情', status: '2 只 · 腾讯行情 · 0s 前', error: '', clock: '15:00:03', ageSec: 0,
       prefs: DEFAULT_PREFS
     }));

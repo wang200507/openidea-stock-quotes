@@ -17,7 +17,7 @@ Watch a watchlist in an OpenIDEA tool window. Inspired by Leeks' watchlist, time
 - Quote fields: last price, change, change percentage, previous close, open, high, low, volume, turnover, amplitude, turnover rate, volume ratio, average price, P/E, P/B, market cap and quote time.
 - Hide mode (Alt+Shift+H): only the arrow and the change percentage remain; names and absolute prices can be masked separately, and the index bar and details collapse.
 - Price alerts: crossing an absolute change-percentage threshold sends one IDE notification and marks the card.
-- Settings panel: colour scheme (including a colour-blind safe one), list organisation, density, font size, decimals, detail level, status-bar content, refresh interval and sorting — all persisted in `host::storage`.
+- Settings panel: colour scheme (including a colour-blind safe one), list organisation, density, font size, decimals, detail level, status-bar content, refresh interval, session-only polling and sorting — all persisted in `host::storage`.
 - Daily candlesticks and intraday charts through the "走势" button on a card.
 - Markets: A-shares (`sh` / `sz` / `bj`), Hong Kong (`hk00700`) and US (`usAAPL`) listings; double-click opens the quote page on 10jqka.
 - Keeps the last good snapshot on network failure, denied capability or malformed data, with an explicit footer/status-bar message.
@@ -100,8 +100,9 @@ Reads `data.stock` entries `[market, code, name, pinyin, type]`, keeps only `GP-
 OpenIDEA delivers `on-schedule` only while the plugin is inactive, so a visible panel cannot rely on it. Instead:
 
 ```text
-WebView setInterval (3-300s, default 10s)
-    -> postMessage({type:"refresh"})
+component computes nextRefreshMs from Beijing time
+    -> snapshot carries nextRefreshMs (milliseconds)
+    -> WebView setTimeout fires postMessage({type:"refresh"})
     -> Views::handle -> sync::sync (2s throttle, 4s timeout, wrapped in begin_task)
     -> host::fetch (one batched HTTPS request: watchlist + indices)
     -> quote::parse_tencent
@@ -112,7 +113,9 @@ WebView setInterval (3-300s, default 10s)
 
 - The page sends `hello` on first open to trigger an initial fetch; manual refresh, commands and shortcuts pass `force=true` to bypass the 2-second throttle.
 - Failure paths (non-200 HTTP, parse error, denied capability, cancellation) leave `quotes.v1` untouched and only update the error in `meta.v1`.
-- The timer is rebuilt when the interval or the "auto refresh" switch changes. The host may throttle a hidden WebView; a refresh is issued when the panel becomes visible again.
+- There is a single timer and the component owns its rhythm rather than letting the page guess: the refresh interval (3-300s) while the A-share session is live; the milliseconds until the next opening bell during lunch, before the open, after the close and at weekends; the plain interval all day when "session only" is off; `0` to stop the timer when "auto refresh" is off.
+- Nothing is fetched after the close; polling resumes by itself at the next opening bell. On a holiday the first payload still carries the previous trading day, so the component counts `stale_polls` in `meta.v1`, retries every 45 seconds twice, then backs off to five minutes instead of turning into a poll storm.
+- A hidden WebView stops its timer and issues one refresh when it becomes visible again; the following snapshot re-arms the timer.
 - Preferences arrive as `{type:"prefs", patch:{...}}`, are validated by the component and written back as a whole to `prefs.v1`; the `0.1.x` key that stored only the refresh interval is migrated on first load.
 
 ## Project structure

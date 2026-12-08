@@ -18,6 +18,11 @@ pub struct Meta {
     pub last_fetch_at: i64,
     pub failures: u32,
     pub last_error: Option<String>,
+    /// Consecutive fetches that came back dated before today. Inside session
+    /// hours that means a holiday (or a very late print), so the poll timer
+    /// backs off instead of hammering the feed.
+    #[serde(default)]
+    pub stale_polls: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -58,6 +58,8 @@ pub struct Prefs {
     pub status_bar: String,
     pub interval_sec: u32,
     pub auto_refresh: bool,
+    /// Only poll while the A-share session is open; nap between sessions.
+    pub session_only: bool,
     /// Absolute change percent that triggers a notification; 0 disables it.
     pub alert_pct: f64,
     /// `manual`, `code`, `name`, `price`, `pct`, `change`, `volume`, `pnl`.
@@ -86,6 +88,7 @@ impl Default for Prefs {
             status_bar: "index".into(),
             interval_sec: DEFAULT_INTERVAL_SECS,
             auto_refresh: true,
+            session_only: true,
             alert_pct: 0.0,
             sort_by: "manual".into(),
             sort_desc: false,
@@ -199,6 +202,7 @@ impl Prefs {
             ("hideNames", &mut self.hide_names),
             ("hidePrices", &mut self.hide_prices),
             ("autoRefresh", &mut self.auto_refresh),
+            ("sessionOnly", &mut self.session_only),
             ("sortDesc", &mut self.sort_desc),
         ] {
             if let Some(v) = flag(key) {
@@ -296,6 +300,14 @@ mod tests {
         p.save().unwrap();
         assert_eq!(Prefs::load().interval_sec, 3);
         let _ = h;
+    }
+
+    #[test]
+    fn session_only_defaults_on_and_can_be_switched_off() {
+        let mut p = Prefs::default();
+        assert!(p.session_only);
+        assert!(p.apply(&serde_json::json!({"sessionOnly": false})));
+        assert!(!p.session_only);
     }
 
     #[test]

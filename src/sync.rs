@@ -2,6 +2,7 @@
 //! task, with graceful degradation. Nothing here runs during `render()`.
 
 use crate::{
+    market,
     model::{INDICES, Quote, Snapshot, is_index},
     state::{State, now_secs},
 };
@@ -87,6 +88,17 @@ pub fn sync(state: &mut State, force: bool) -> Result<(), Error> {
             state.meta.last_fetch_at = now;
             state.meta.failures = 0;
             state.meta.last_error = None;
+            // A payload still dated before today keeps the poll timer honest:
+            // during session hours it means a holiday, so back off instead of
+            // retrying at the user's refresh interval.
+            let day = crate::quote_day(state).map(str::to_string);
+            state.meta.stale_polls = if day.as_deref() == Some(market::today(now).as_str()) {
+                0
+            } else if day.is_some() {
+                state.meta.stale_polls.saturating_add(1)
+            } else {
+                0
+            };
             let _ = state.save_snapshot();
             let _ = state.save_meta();
         }

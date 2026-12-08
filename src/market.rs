@@ -41,6 +41,68 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
+/// Where the clock sits inside the trading day, ignoring holidays. The page
+/// timer uses this to decide whether polling may run at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Window {
+    Weekend,
+    /// Before 09:30 on a weekday.
+    PreOpen,
+    /// 09:30–11:30.
+    Morning,
+    /// 11:30–13:00.
+    Break,
+    /// 13:00–15:00.
+    Afternoon,
+    /// After 15:00 on a weekday.
+    AfterClose,
+}
+
+pub fn window(ts: i64) -> Window {
+    let (_, secs) = beijing(ts);
+    let minutes = secs / 60;
+    let wd = weekday(ts);
+    if wd == 0 || wd == 6 {
+        return Window::Weekend;
+    }
+    if minutes < 9 * 60 + 30 {
+        Window::PreOpen
+    } else if minutes < 11 * 60 + 30 {
+        Window::Morning
+    } else if minutes < 13 * 60 {
+        Window::Break
+    } else if minutes < 15 * 60 {
+        Window::Afternoon
+    } else {
+        Window::AfterClose
+    }
+}
+
+/// Seconds until the next opening bell (09:30 or 13:00), skipping weekends.
+/// Used to wake the poll timer exactly when trading resumes.
+pub fn secs_to_next_open(ts: i64) -> i64 {
+    const OPEN_MORNING: i64 = 9 * 3_600 + 30 * 60;
+    const OPEN_AFTERNOON: i64 = 13 * 3_600;
+
+    let (days, secs) = beijing(ts);
+    let wd = weekday(ts);
+    if wd != 0 && wd != 6 {
+        for open in [OPEN_MORNING, OPEN_AFTERNOON] {
+            if secs < open {
+                return open - secs;
+            }
+        }
+    }
+    let mut day = days + 1;
+    loop {
+        let wd = (day + 4).rem_euclid(7);
+        if wd != 0 && wd != 6 {
+            return (day - days) * 86_400 + OPEN_MORNING - secs;
+        }
+        day += 1;
+    }
+}
+
 /// `quote_day` is the `yyyy-MM-dd` prefix of the freshest index timestamp.
 /// A weekday inside session hours whose quotes are still dated yesterday is a
 /// holiday, not a stalled feed.
@@ -72,11 +134,11 @@ pub fn status(ts: i64, quote_day: Option<&str>) -> MarketStatus {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    /// `2026-12-07 10:00:00` Beijing, a Monday.
-    fn at(y: i64, m: u32, d: u32, hh: i64, mm: i64) -> i64 {
+    /// `at(y, m, d, hh, mm)` as a Unix timestamp, in Beijing time.
+    pub(crate) fn at(y: i64, m: u32, d: u32, hh: i64, mm: i64) -> i64 {
         // Days from civil, then back to a Unix timestamp in Beijing time.
         let y2 = if m <= 2 { y - 1 } else { y };
         let era = y2.div_euclid(400);
@@ -113,5 +175,29 @@ mod tests {
         let s = status(at(2026, 12, 7, 10, 0), Some("2026-12-04"));
         assert!(!s.live);
         assert_eq!(s.label, "休市");
+    }
+
+    #[test]
+    fn window_splits_the_beijing_trading_day() {
+        assert_eq!(window(at(2026, 12, 7, 9, 0)), Window::PreOpen);
+        assert_eq!(window(at(2026, 12, 7, 9, 30)), Window::Morning);
+        assert_eq!(window(at(2026, 12, 7, 12, 0)), Window::Break);
+        assert_eq!(window(at(2026, 12, 7, 13, 0)), Window::Afternoon);
+        assert_eq!(window(at(2026, 12, 7, 15, 0)), Window::AfterClose);
+        assert_eq!(window(at(2026, 12, 12, 10, 0)), Window::Weekend);
+    }
+
+    #[test]
+    fn next_open_skips_the_lunch_break_and_the_weekend() {
+        // 08:00 Monday → 90 minutes to the bell.
+        assert_eq!(secs_to_next_open(at(2026, 12, 7, 8, 0)), 90 * 60);
+        // Lunch break → 13:00.
+        assert_eq!(secs_to_next_open(at(2026, 12, 7, 12, 0)), 3_600);
+        // 16:00 Monday → 17.5 hours to Tuesday 09:30.
+        assert_eq!(secs_to_next_open(at(2026, 12, 7, 16, 0)), 17 * 3_600 + 30 * 60);
+        // Friday after the close → Monday 09:30, 65.5 hours away.
+        assert_eq!(secs_to_next_open(at(2026, 12, 11, 16, 0)), 65 * 3_600 + 30 * 60);
+        // Saturday noon → Monday 09:30.
+        assert_eq!(secs_to_next_open(at(2026, 12, 12, 12, 0)), 45 * 3_600 + 30 * 60);
     }
 }
