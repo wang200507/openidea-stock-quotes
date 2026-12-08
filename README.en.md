@@ -157,7 +157,24 @@ openidea-plugin link .         # links to the local IDE; reload to take effect
 
 `check` validates the manifest, contributions, component API version and capabilities; the reported `plugin API` should be `1.20`. Run `Stock Quotes: Show Quotes Panel` from the command palette to open the view.
 
-In **Settings › Plugins**, the linked plugin appears under "Linked for development" with a "Needs authorization" state. Select it, choose **View Permissions…** and allow. During development, run `openidea-plugin build` after code changes and click **Reload from disk** in the plugin details.
+In **Settings › Plugins**, the linked plugin appears under "Linked for development" with a "Needs authorization" state. Select it, choose **View Permissions…** and allow. During development, run `openidea-plugin build` after code changes and click **Reload from disk** in the plugin details. When a marketplace copy of the same ID is installed, **the installed copy wins over the link**: uninstall it, or quit the IDE completely and reopen.
+
+## Releasing
+
+```sh
+openidea-plugin build                                   # required: only this writes dist/plugin.wasm
+OPENIDEA_PLUGIN_KEY=/path/to/publisher.key ./script/release.sh
+```
+
+`script/release.sh` builds, compares the hash of `dist/plugin.wasm` with `target/wasm32-wasip2/release/*.wasm`, and checks that the package carries both that binary and the declared view files. Any mismatch aborts before signing.
+
+This guard exists because of a real incident:
+
+- `pack` reads `dist/plugin.wasm`, while `cargo build --target wasm32-wasip2` only writes `target/`. Mixing them ships the **previous** component binary, with no visible warning in the CLI output.
+- Both 0.2.2 and the first 0.2.3 went out with the 0.2.0 component that way, which showed up as "switching the UI language does nothing".
+- Quick self-check: `grep -c sessionPolicy dist/plugin.wasm` — a zero means a stale binary.
+
+The order is fixed: sign and pack → upload the GitHub release → update `publish/*.toml` → open the registry PR. **Never replace a release asset after its registry entry is merged** — the recorded hash breaks and a separate correction PR is required.
 
 ## Known boundaries
 

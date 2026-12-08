@@ -157,7 +157,25 @@ openidea-plugin link .         # 链接到本机 IDE，Reload 后生效
 
 `check` 会校验清单、贡献点、组件 API 版本与能力；输出中的 `plugin API` 应为 `1.20`。命令面板运行 `Stock Quotes: 显示行情面板` 打开视图。
 
-在 **设置 › 插件** 中，链接插件出现在「为开发而链接」分组下，状态为「需要授权」。选中后点「查看权限…」并允许；开发循环里改代码后执行 `openidea-plugin build`，再在插件详情点「从磁盘重新加载」。
+在 **设置 › 插件** 中，链接插件出现在「为开发而链接」分组下，状态为「需要授权」。选中后点「查看权限…」并允许；开发循环里改代码后执行 `openidea-plugin build`，再在插件详情点「从磁盘重新加载」。若同一 ID 的市场版本已安装，**已安装版本优先于链接**，需要先卸载已安装副本，或完全退出 IDE 后重开。
+
+## 发布
+
+```sh
+openidea-plugin build                                   # 必须先跑：只有它会写 dist/plugin.wasm
+OPENIDEA_PLUGIN_KEY=/path/to/publisher.key ./script/release.sh
+```
+
+`script/release.sh` 做三件事：build、比对 `dist/plugin.wasm` 与 `target/wasm32-wasip2/release/*.wasm` 的哈希、校验包内组件与视图文件，任一不符即拒绝签名。
+
+这条防护不是形式主义，它对应一次真实事故：
+
+- `pack` 只读 `dist/plugin.wasm`，而 `cargo build --target wasm32-wasip2` 只写 `target/`。两者混用会把**上一次**的组件二进制打进包，命令行输出看不出任何异常。
+- 0.2.2 与首个 0.2.3 都因此带着 0.2.0 的组件发布，表现为「界面语言切换不生效」。
+- 自查方法：`grep -c sessionPolicy dist/plugin.wasm`，为 0 就说明拿的是旧二进制。
+
+登记顺序固定为：签名打包 → 上传 GitHub Release → 更新 `publish/*.toml` → 提交登记 PR。**已合并的登记条目不可再替换 Release 资产**——哈希会失配，届时只能另提更正 PR。
+
 
 ## 已知边界
 
