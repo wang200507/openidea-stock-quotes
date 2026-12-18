@@ -1,11 +1,69 @@
 id = "wang200507.stock-quotes"
 name = "Stock Quotes 实时股票"
-version = "0.2.3"
-description = "Real-time quotes in the OpenIDEA side panel: card and table views, watchlist and holdings groups, index bar, day-range bars, configurable sortable columns, hidden mode and price alerts, covering A-shares, Hong Kong and US symbols."
+version = "0.2.4"
+description = """
+盯盘最烦的是来回切浏览器。挂到侧边栏，A 股、港股、美股一个面板里，看盘不打断写代码。
+
+【三市场】
+· 港股输 `hk00700`，美股输 `usAAPL`（大小写都认），A 股输 6 位数字；记不全就输名称或拼音首字母搜索
+· 三类市场在同一个列表，顶栏指数条（上证 / 深证成指 / 创业板指）同批刷新
+
+【视图】
+· 卡片 / 表格双视图：卡片带日内区间条（最低 · 昨收 · 现价 · 最高）与展开明细；表格支持列预设、拖拽调列、点击排序
+· 涨跌配色可选红涨绿跌 / 绿涨红跌 / 色盲友好，列表密度、字号、小数位可调
+· 「走势」按钮看日 K / 分时，双击卡片或行在同花顺打开行情页
+
+【持仓】
+· 成本价与浮动盈亏在本地算，不上传、不同步
+· 自选与持仓可互转，列表顺序拖动后自动保存
+
+【刷新与提醒】
+· 交易时段按设定间隔刷新，收盘后停刷、开盘自动恢复；自选含港股或美股时默认全天轮询
+· 涨跌幅达到阈值推送一次提醒
+
+【隐藏与状态栏】
+· 隐藏模式（Alt+Shift+H）：只留箭头与涨跌幅，可连名称和绝对价格一起遮住
+· 状态栏可显示上证指数、自选涨跌家数，或直接隐藏
+
+上手：点面板「添加」输入代码或名称加入自选；「设置」里调刷新间隔、刷新时段、涨跌配色与界面语言。行情来自腾讯公开接口，只读，不下单、不接券商、不给投资建议；自选、持仓与偏好只留在本机。
+
+English — The annoying part of watching the market is switching to a browser tab. Docked in the sidebar, A-shares, Hong Kong and US stocks share one panel, so checking prices does not break your flow.
+
+[Three markets]
+· Hong Kong `hk00700`, US `usAAPL` (case-insensitive), A-shares as a 6-digit code; if you forget the code, search by name or pinyin initials
+· All three markets in one list, with the index bar (SSE Composite / SZSE Component / ChiNext) refreshed in the same batch
+
+[Views]
+· Card and table views: cards carry an intraday range bar (low · prev close · last · high) and expandable details; tables support column presets, drag-to-reorder columns and click-to-sort
+· Color schemes: red-up, green-up, or color-blind-friendly; density, font size and decimal places adjustable
+· "Chart" opens daily K-line or intraday; double-click a card or row to open the quote page on 10jqka
+
+[Positions]
+· Cost basis and floating P&L are computed locally — nothing uploaded, nothing synced
+· Watchlist and positions convert either way; drag order is saved automatically
+
+[Refresh and alerts]
+· Refreshes at your interval during trading hours, stops after close and resumes at the open; polls all day by default when the watchlist holds HK or US symbols
+· One alert when a change percent crosses your threshold
+
+[Hidden mode and status bar]
+· Hidden mode (Alt+Shift+H): arrows and change only, optionally masking names and absolute prices
+· The status bar can show the SSE index, watchlist advancers/decliners, or nothing
+
+Getting started: click "Add" and type a code or name to add a symbol; settings cover refresh interval, refresh window, color scheme and interface language. Quotes come from a public Tencent endpoint, read-only — no order placement, no broker connection, no investment advice; watchlist, positions and preferences stay on this machine.
+"""
 authors = ["wang200507"]
 license = "MIT"
 homepage = "https://github.com/wang200507/openidea-stock-quotes"
-change-notes = "0.2.3 — The interface language now takes effect on the spot: switching it no longer waits for a snapshot round trip, and the panel re-checks the setting every time it is drawn. The view file was renamed, so a page cached by an earlier version cannot hide the fix."
+change-notes = """0.2.4 — the marketplace overview is now a bilingual long-form page: what the panel does, how to use it, and where the boundaries are.
+
+- Overview covers three markets, views, positions, refresh and alerts, hidden mode, plus getting-started notes, followed by the English version
+- No functional changes in this release
+
+中文：0.2.4 — 插件详情页改为中英双语长文，讲清功能、用法与边界。
+
+- 概览分三市场 / 视图 / 持仓 / 刷新与提醒 / 隐藏与状态栏，附上手指引，先中文后英文
+- 本版本无功能改动"""
 categories = ["tools"]
 icon = "icons/plugin.svg"
 icon-dark = "icons/plugin-dark.svg"
